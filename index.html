@@ -1,0 +1,244 @@
+<!DOCTYPE html>                                    <!-- "이 문서는 HTML5입니다" 선언 -->
+<html lang="ko">                                    <!-- 문서 시작. 언어는 한국어 -->
+<head>                                              <!-- head = 화면에 안 보이는 설정 영역 -->
+  <meta charset="UTF-8" />                          <!-- 한글이 깨지지 않게 문자 방식 지정 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" /> <!-- 기기 화면 크기에 맞춰 표시 -->
+  <title>삼킴 운동 게임</title>                      <!-- 브라우저 탭에 뜨는 제목 -->
+  <link rel="stylesheet" href="style.css" />        <!-- 디자인 파일(style.css) 연결 -->
+</head>
+<body>                                              <!-- body = 실제 화면에 보이는 영역 -->
+
+  <!-- ═══ 스테이지 선택(카드 맵) 화면 ═══
+       그림책 표지 같은 카드를 좌우로 넘기며 스테이지를 고르는 첫 화면 -->
+  <div id="map-screen">                             <!-- 카드 맵 화면 전체 -->
+    <h1>🥄 삼킴 운동 게임</h1>                       <!-- 큰 제목 -->
+    <p class="map-sub">카드를 골라 시작하세요</p>     <!-- 짧은 안내 -->
+
+    <div id="card-row">                             <!-- 화살표 + 카드가 놓이는 줄 -->
+      <button id="card-prev" class="arrow-btn">◀</button> <!-- 이전 카드 화살표 -->
+
+      <div id="card-viewport">                      <!-- 카드들이 겹쳐 놓이는 무대 -->
+        <!-- 카드 1: 풀숲과 구름(무한계단) — 유일하게 열려 있는 스테이지 -->
+        <div class="stage-card" id="card-stage1">
+          <span class="card-moon">🌙</span>          <!-- 표지 그림: 달 -->
+          <span class="card-cloud c1"></span>        <!-- 표지 그림: 구름 1 -->
+          <span class="card-cloud c2"></span>        <!-- 표지 그림: 구름 2 -->
+          <span class="card-bunny">🐰</span>         <!-- 표지 그림: 토끼 -->
+          <div class="card-hill"></div>              <!-- 표지 그림: 풀 언덕 -->
+          <span class="card-badge" id="stage1-badge" hidden>✅ 완료!</span> <!-- 클리어 표시(깨면 나타남) -->
+          <div class="card-title">                   <!-- 카드 아래 제목 띠 -->
+            <b>1. 풀숲과 구름</b>                     <!-- 스테이지 이름 -->
+            <small>입 벌리기 · 무한계단</small>        <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 2: 영차영차 줄다리기(입 다물기) — 가을 운동회 테마 -->
+        <div class="stage-card" id="card-stage2">
+          <span class="card-flags">🚩 🚩 🚩 🚩 🚩</span> <!-- 표지 그림: 운동회 만국기 -->
+          <span class="card-me">😤</span>             <!-- 표지 그림: 힘주는 나 -->
+          <div class="card-rope"></div>               <!-- 표지 그림: 밧줄 -->
+          <span class="card-foe">🤼</span>            <!-- 표지 그림: 씨름 선수들 -->
+          <div class="card-sand"></div>               <!-- 표지 그림: 모래 운동장 -->
+          <span class="card-badge" id="stage2-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                    <!-- 카드 아래 제목 띠 -->
+            <b>2. 영차영차 줄다리기</b>                 <!-- 스테이지 이름 -->
+            <small>입 다물기 · 5초 버티기</small>       <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 3: 뽀뽀 하트(입술 오므리기) — 입술로 하트 따라 그리기 -->
+        <div class="stage-card" id="card-stage3">
+          <span class="card-heart">💗</span>          <!-- 표지 그림: 큰 하트 -->
+          <span class="card-lips">💋</span>           <!-- 표지 그림: 입술(입술로 그린다는 표시) -->
+          <span class="card-badge" id="stage3-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                    <!-- 카드 아래 제목 띠 -->
+            <b>3. 뽀뽀 하트</b>                        <!-- 스테이지 이름 -->
+            <small>입술 오므리기 · 하트 그리기</small>  <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 4: 복어 로켓(볼 부풀리기) — 바닷속 테마 -->
+        <div class="stage-card" id="card-stage4">
+          <span class="card-puffer">🐡</span>        <!-- 표지 그림: 복어 -->
+          <span class="card-bubble b1">○</span>      <!-- 표지 그림: 물거품 1 -->
+          <span class="card-bubble b2">○</span>      <!-- 표지 그림: 물거품 2 -->
+          <span class="card-bubble b3">○</span>      <!-- 표지 그림: 물거품 3 -->
+          <span class="card-badge" id="stage4-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                    <!-- 카드 아래 제목 띠 -->
+            <b>4. 복어 로켓</b>                        <!-- 스테이지 이름 -->
+            <small>볼 부풀리기 · 모아서 발사</small>    <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 5: 미소 사진관(미소 짓기) — 따뜻한 크림·살구빛 테마 -->
+        <div class="stage-card" id="card-stage5">
+          <span class="card-photo p1">😊</span>      <!-- 표지 그림: 걸려 있는 폴라로이드 사진 1 -->
+          <span class="card-photo p2">😄</span>      <!-- 표지 그림: 걸려 있는 폴라로이드 사진 2 -->
+          <span class="card-smile">😊</span>         <!-- 표지 그림: 활짝 웃는 얼굴 -->
+          <span class="card-camera">📸</span>        <!-- 표지 그림: 사진기(찰칵 찍는다는 표시) -->
+          <span class="card-badge" id="stage5-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                   <!-- 카드 아래 제목 띠 -->
+            <b>5. 미소 사진관</b>                     <!-- 스테이지 이름 -->
+            <small>미소 짓기 · 찰칵 📸</small>        <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 6: 아이스크림 핥기(혀 내밀기) — 딸기 분홍 테마 -->
+        <div class="stage-card" id="card-stage6">
+          <span class="card-cone">🍦</span>          <!-- 표지 그림: 소프트콘 아이스크림 -->
+          <span class="card-berry b1">🍓</span>      <!-- 표지 그림: 딸기 1(오른쪽 위) -->
+          <span class="card-berry b2">🍓</span>      <!-- 표지 그림: 딸기 2(왼쪽 아래) -->
+          <span class="card-tongue">👅</span>        <!-- 표지 그림: 혀(혀로 핥는다는 표시) -->
+          <span class="card-badge" id="stage6-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                   <!-- 카드 아래 제목 띠 -->
+            <b>6. 아이스크림 핥기</b>                 <!-- 스테이지 이름 -->
+            <small>혀 내밀기 · 냠냠 🍦</small>        <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 7: 과일 분류(혀 좌우) — 나무 좌판 테마(따뜻한 갈색·미색, 사용자 확정) -->
+        <div class="stage-card" id="card-stage7">
+          <span class="card-apple">🍎</span>         <!-- 표지 그림: 빨간 사과(오른쪽으로 보낼 과일) -->
+          <span class="card-grape">🍇</span>         <!-- 표지 그림: 파란 포도(왼쪽으로 보낼 과일) -->
+          <span class="card-lrtongue">👅</span>      <!-- 표지 그림: 혀(혀를 좌우로 움직인다는 표시) -->
+          <div class="card-desk"></div>              <!-- 표지 그림: 나무 좌판 -->
+          <span class="card-badge" id="stage7-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                   <!-- 카드 아래 제목 띠 -->
+            <b>7. 과일 분류</b>                       <!-- 스테이지 이름 -->
+            <small>혀 좌우 · 척척 🍎🍇</small>        <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 8: 아직 준비 중(잠김) — 다음 미니게임 자리 -->
+        <div class="stage-card locked">              <!-- 잠긴 카드 -->
+          <span class="card-lock">🔒</span>          <!-- 자물쇠 그림 -->
+          <div class="card-title"><b>준비 중</b><small>다음 게임</small></div>
+        </div>
+      </div>
+
+      <button id="card-next" class="arrow-btn">▶</button> <!-- 다음 카드 화살표 -->
+    </div>
+
+    <p id="card-dots"></p>                          <!-- 아래 점(●○○) = 몇 번째 카드인지 표시(JS가 채움) -->
+  </div>
+
+  <!-- ═══ 게임 표지 화면 ═══ 고른 카드가 확대된 모습. 여기서 연습/시작을 고름 -->
+  <div id="cover-screen" hidden>                    <!-- 표지 화면 전체(처음엔 숨김) -->
+    <span class="cover-cloud c1"></span>            <!-- 표지 배경 구름 1 -->
+    <span class="cover-cloud c2"></span>            <!-- 표지 배경 구름 2 -->
+    <span class="cover-cloud c3"></span>            <!-- 표지 배경 구름 3 -->
+    <div id="cover-box">                            <!-- 가운데 내용 묶음 -->
+      <h2 id="cover-title">🐰 풀숲과 구름</h2>       <!-- 스테이지 제목(JS가 스테이지에 맞게 바꿈) -->
+      <p id="cover-desc">입을 크게 <b>아~</b> 벌려서<br>토끼와 함께 달까지 올라가요!</p> <!-- 게임 설명(JS가 바꿈) -->
+      <div id="cover-btns">                         <!-- 버튼 두 개 나란히 -->
+        <button id="cover-practice-btn" class="big-btn">🙆 연습하고 시작</button> <!-- 연습(기준 재기) 후 게임 -->
+        <button id="cover-start-btn" class="big-btn">▶ 바로 시작</button>         <!-- 연습 건너뛰고 게임 -->
+      </div>
+      <p id="cover-note">처음에는 "연습하고 시작"으로 내 기준을 재요</p> <!-- 안내·상태 문구(JS가 바꿈) -->
+      <button id="cover-back-btn">← 카드 고르기로 돌아가기</button> <!-- 맵으로 복귀 -->
+    </div>
+  </div>
+
+  <!-- ═══ 본 화면: 왼쪽 절반 = 내 얼굴(웹캠) / 오른쪽 절반 = 게임 ═══
+       hidden 속성 = 처음에는 숨겨두고, 카메라가 켜지면 JS가 보여줌 -->
+  <main id="split" hidden>                          <!-- 좌우 분할 화면 전체 -->
+
+    <!-- ── 왼쪽 절반: 웹캠 ── -->
+    <section id="cam-panel">                        <!-- 웹캠 영역 상자 -->
+      <video id="webcam" autoplay playsinline muted></video> <!-- 웹캠 영상이 나오는 곳 (소리 없음) -->
+      <canvas id="cam-rope"></canvas>               <!-- 웹캠 위에 겹치는 밧줄 그림판(줄다리기 게임·완료 화면에서 그려짐) -->
+      <button id="cam-back-btn" hidden>← 카드 고르기로</button> <!-- 카드 맵으로 돌아가는 버튼 — 스테이지3(전체 화면)·스테이지5(미소 사진관) -->
+
+      <!-- 입 벌림 정도 표시(2단계 확인용): 숫자 + 채워지는 막대 -->
+      <div id="jaw-meter">                          <!-- 입 벌림 게이지 전체 상자 -->
+        <div id="jaw-label">입 벌림 <span id="jaw-value">0.00</span></div> <!-- "입 벌림 0.00" 숫자 표시 -->
+        <div id="jaw-bar">                          <!-- 게이지의 빈 틀(회색 막대) -->
+          <div id="jaw-fill"></div>                 <!-- 값만큼 채워지는 부분(JS가 너비를 조절) -->
+          <div id="jaw-thr"></div>                  <!-- "벌렸다" 기준선(0.60 위치의 흰 눈금) -->
+          <div id="jaw-thr2" hidden></div>          <!-- "크게 벌렸다"(2칸) 기준선 — 연습 후 내 기준값 위치에 금색으로 나타남 -->
+        </div>
+      </div>
+
+      <!-- 입 다물기 세기 표시(스테이지2 줄다리기용): 숫자 + 채워지는 막대 -->
+      <div id="press-meter">                        <!-- 입 다물기 게이지 전체 상자 -->
+        <div id="press-label">입 다물기 💪 <span id="press-value">0.00</span></div> <!-- "입 다물기 0.00" 숫자 표시 -->
+        <div id="press-bar">                        <!-- 게이지의 빈 틀(회색 막대) -->
+          <div id="press-fill"></div>               <!-- 값만큼 채워지는 부분(JS가 너비를 조절) -->
+          <div id="press-thr" hidden></div>         <!-- "버티는 중" 판정선 — 게임 시작 때 내 기준값의 45%(1세트) 위치에 흰 눈금으로 나타남 -->
+        </div>
+      </div>
+
+      <!-- 입술 오므림 세기 표시(스테이지3 뽀뽀 하트용): 숫자 + 채워지는 막대 -->
+      <div id="pucker-meter">                       <!-- 입술 오므림 게이지 전체 상자 -->
+        <div id="pucker-label">입술 오므림 💋 <span id="pucker-value">0.00</span></div> <!-- "입술 오므림 0.00" 숫자 표시 -->
+        <div id="pucker-bar">                       <!-- 게이지의 빈 틀(회색 막대) -->
+          <div id="pucker-fill"></div>              <!-- 값만큼 채워지는 부분(JS가 너비를 조절) -->
+          <div id="pucker-thr" hidden></div>        <!-- "오므렸다" 판정선 — 캘리브레이션(스펙 3단계) 후 내 기준 위치에 나타남 -->
+        </div>
+      </div>
+
+      <!-- 볼 부풀리기 값 표시(스테이지4 복어 로켓용): 볼 너비 + 입술 모음 두 숫자 (스펙 1단계 = 값부터 확인) -->
+      <div id="puff-meter">                         <!-- 볼 부풀리기 값 상자 -->
+        <div class="puff-row">볼 너비 🐡 <span id="cheek-value">0.000</span><span id="cheek-delta" class="puff-delta"></span></div> <!-- 볼 너비 점수 + 평소 대비 변화량(기준 잰 뒤 표시) -->
+        <div class="puff-row">입술 모음 💋 <span id="puffpk-value">0.00</span><span id="puffpk-delta" class="puff-delta"></span></div> <!-- mouthPucker 점수 + 평소 대비 변화량 -->
+        <div class="puff-row" id="puff-state">💨 부풀리는 중!</div> <!-- 부풀림으로 인식되는 동안만 보이는 표시(자리는 항상 차지 — 상자가 덜컹이지 않게 CSS visibility로 켜고 끔) -->
+      </div>
+
+      <!-- 미소 세기 표시(스테이지5 미소 사진관용): 숫자 + 채워지는 막대 (스펙 1단계 = 값부터 확인) -->
+      <div id="smile-meter">                        <!-- 미소 게이지 전체 상자 -->
+        <div id="smile-label">미소 😊 <span id="smile-value">0.00</span></div> <!-- "미소 0.00" 숫자 표시 -->
+        <div id="smile-bar">                        <!-- 게이지의 빈 틀(회색 막대) -->
+          <div id="smile-fill"></div>               <!-- 값만큼 채워지는 부분(JS가 너비를 조절) -->
+          <div id="smile-thr" hidden></div>         <!-- "미소" 판정선 — 캘리브레이션(스펙 2단계) 후 내 기준 위치에 나타남 -->
+        </div>
+      </div>
+
+      <!-- 혀 좌우 값 표시(스테이지7 과일 분류용): balance 숫자 + 좌우 점 수 (스펙 1단계 = 값부터 확인) -->
+      <div id="lr-meter">                           <!-- 혀 좌우 값 상자 -->
+        <div class="lr-row">혀 좌우 👅 <span id="lr-balance">+0.00</span></div> <!-- 판정에 쓰는 값 = 지금 balance − 내 가운데 기준(+면 왼쪽, −면 오른쪽) -->
+        <div class="lr-row lr-small">왼 <span id="lr-left">0</span> · 오 <span id="lr-right">0</span> · 입 <span id="lr-jaw">0.00</span> · 기준 <span id="lr-basev">+0.00</span></div> <!-- 좌우 혀 점 수·입 벌림·연습에서 잰 가운데 기준(값이 왜 그런지 보이게) -->
+        <div class="lr-row" id="lr-state">중앙</div> <!-- 지금 혀가 어느 쪽인지(스펙 3단계에서 판정과 연결) -->
+      </div>
+
+      <div id="face-status">                        <!-- 얼굴 인식 상태 표시줄 -->
+        <span id="face-dot">●</span>                <!-- 상태 점: 초록=인식됨 / 회색=못 찾음 -->
+        <span id="face-text">얼굴을 찾는 중…</span>  <!-- 상태 글자 -->
+      </div>
+    </section>
+
+    <!-- ── 오른쪽 절반: 게임 ── -->
+    <section id="game-panel">                       <!-- 게임 영역 상자 -->
+      <canvas id="game-canvas"></canvas>            <!-- 게임 그림이 그려질 도화지(캔버스) -->
+
+      <!-- ═══ 연습(캘리브레이션) 카드 ═══
+           게임 전에 입 벌리기를 3번 연습하며 "이 분의 크게 벌림 기준값"을 측정.
+           측정값은 나중에 "크게 벌리면 2칸" 판정에 쓰임(사람마다 입 크기가 다르니 개인화) -->
+      <div id="practice-panel">                     <!-- 연습 안내 카드(캔버스 위에 겹침) -->
+        <h2>먼저 연습해 볼까요?</h2>                 <!-- 카드 제목 -->
+        <p class="practice-guide" id="practice-guide">입을 크게 <b>아~</b> 하고<br>벌렸다가 다물어 보세요</p> <!-- 연습 안내(JS가 스테이지에 맞게 바꿈) -->
+        <div id="practice-dots">                    <!-- 진행 동그라미 3개(완료하면 하나씩 채워짐) -->
+          <span class="practice-dot">○</span>       <!-- 1번째 연습 -->
+          <span class="practice-dot">○</span>       <!-- 2번째 연습 -->
+          <span class="practice-dot">○</span>       <!-- 3번째 연습 -->
+        </div>
+        <p id="practice-msg">천천히, 본인 속도로 하시면 돼요</p> <!-- 응원·안내 문구(JS가 바꿔줌) -->
+        <button id="game-start-btn" class="big-btn" disabled>🐰 게임 시작!</button> <!-- 3번 다 하면 켜지는 버튼 -->
+      </div>
+
+      <!-- ═══ 스테이지 완료 카드 ═══ 토끼가 달(20칸)에 도착하면 나타남 -->
+      <div id="clear-panel" hidden>                 <!-- 완료 축하 카드(처음엔 숨김) -->
+        <h2>🎉 스테이지 완료!</h2>                   <!-- 축하 제목 -->
+        <p class="practice-guide" id="clear-msg">토끼가 달에 도착했어요!</p> <!-- 축하 문구(JS가 스테이지에 맞게 바꿈) -->
+        <p id="clear-stats"></p>                    <!-- 이번 판 기록(JS가 채움: 입 벌리기 N회 등) -->
+        <p id="clear-total"></p>                    <!-- 지금까지 쌓인 누적 기록(JS가 채움: 지금까지 3판 · 입 벌리기 60회) -->
+        <button id="retry-btn" class="big-btn">🔁 다시 하기</button> <!-- 처음부터 다시 -->
+        <button id="map-btn" class="big-btn">🏠 카드 고르기로</button> <!-- 스테이지 선택 화면으로 -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- JS 시작점. type="module" = 파일을 나눠서(import) 쓸 수 있는 방식 -->
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

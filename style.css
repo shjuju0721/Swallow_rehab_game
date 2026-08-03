@@ -1,0 +1,1001 @@
+/* ═══════════════════════════════════════════════
+   style.css — 화면 디자인(색·크기·배치)을 담당하는 파일
+   ※ 색·모양은 임시입니다. 게임 본격 제작 단계에서 같이 정해요.
+   ═══════════════════════════════════════════════ */
+
+/* 모든 요소의 기본 여백을 없애고, 크기 계산을 예측 가능하게 통일 */
+* {
+  margin: 0;                    /* 바깥 여백 제거 */
+  padding: 0;                   /* 안쪽 여백 제거 */
+  box-sizing: border-box;       /* 크기에 테두리·여백 포함(계산 편하게) */
+}
+
+/* 페이지 전체 */
+html, body {
+  width: 100%;                  /* 가로 꽉 채움 */
+  height: 100%;                 /* 세로 꽉 채움 */
+  overflow: hidden;             /* 스크롤바 숨김(게임 화면이라 고정) */
+  font-family: "Pretendard", "Malgun Gothic", sans-serif; /* 한글 잘 보이는 글꼴 */
+  background: #fdf8ef;          /* 부드러운 미색 배경(눈이 편하게) */
+  color: #4a3f2f;               /* 기본 글자색: 진한 갈색(높은 대비) */
+}
+
+/* hidden 속성이 붙은 요소는 반드시 숨김
+   (아래에서 display를 바꿔도 hidden이 이기도록 !important) */
+[hidden] {
+  display: none !important;
+}
+
+/* ═══ 스테이지 선택(카드 맵) 화면 ═══ */
+#map-screen {
+  width: 100%;                  /* 화면 가득 */
+  height: 100%;
+  display: flex;                /* 내용물을 유연하게 배치 */
+  flex-direction: column;       /* 위→아래 세로로 쌓기 */
+  align-items: center;          /* 가로 가운데 정렬 */
+  justify-content: center;      /* 세로 가운데 정렬 */
+  gap: 26px;                    /* 요소들 사이 간격 */
+  text-align: center;           /* 글자 가운데 정렬 */
+}
+
+/* 맵 화면 큰 제목 */
+#map-screen h1 {
+  font-size: 44px;              /* 큼직한 글자(어르신 배려) */
+}
+
+/* 맵 화면 안내 문구 */
+.map-sub {
+  font-size: 22px;              /* 잘 보이는 크기 */
+  color: #6b5d47;               /* 연한 갈색 */
+}
+
+/* 화살표 + 카드가 놓이는 가로 줄 */
+#card-row {
+  display: flex;                /* 화살표-카드-화살표 나란히 */
+  align-items: center;          /* 세로 가운데 맞춤 */
+  gap: 26px;                    /* 사이 간격 */
+}
+
+/* 좌우 화살표 버튼 */
+.arrow-btn {
+  font-size: 34px;              /* 큰 화살표 */
+  width: 72px;                  /* 누르기 쉬운 크기 */
+  height: 72px;
+  border: none;                 /* 기본 테두리 제거 */
+  border-radius: 50%;           /* 동그란 버튼 */
+  background: #fff;             /* 흰 배경 */
+  color: #7cb342;               /* 연두 화살표 */
+  cursor: pointer;              /* 손가락 커서 */
+  box-shadow: 0 4px 10px rgba(0,0,0,0.12); /* 살짝 그림자 */
+}
+.arrow-btn:hover { background: #f2ecdd; } /* 마우스 올리면 살짝 색 변화 */
+
+/* 카드들이 겹쳐 놓이는 무대 */
+#card-viewport {
+  position: relative;           /* 안의 카드들을 겹쳐 놓는 기준 */
+  width: 560px;                 /* 무대 폭(옆 카드가 살짝 보이는 여유) */
+  height: 480px;                /* 무대 높이 */
+}
+
+/* 스테이지 카드(그림책 표지) 공통 */
+.stage-card {
+  position: absolute;           /* 무대 안에서 겹쳐 놓기 */
+  left: 50%;                    /* 가로 중앙 기준 */
+  top: 50%;                     /* 세로 중앙 기준 */
+  width: 320px;                 /* 카드 폭 */
+  height: 440px;                /* 카드 높이(세로로 긴 그림책 비율) */
+  border-radius: 22px;          /* 모서리 둥글게 */
+  overflow: hidden;             /* 그림이 카드 밖으로 안 나가게 */
+  background: linear-gradient(#5db2e8, #cdeafd 70%, #7cc24f 70%); /* 하늘→풀숲 표지 배경 */
+  box-shadow: 0 10px 26px rgba(0,0,0,0.22); /* 카드가 떠 있는 그림자 */
+  cursor: pointer;              /* 누를 수 있음을 표시 */
+  transition: transform 0.35s ease, opacity 0.35s ease; /* 넘길 때 부드럽게 미끄러지는 효과 */
+  transform: translate(-50%, -50%); /* 정중앙 정렬(기본 위치) */
+}
+
+/* 카드 위치 3종 — JS가 상황에 맞는 클래스를 붙였다 뗌 */
+.stage-card.pos-center { transform: translate(-50%, -50%) scale(1);   opacity: 1;   z-index: 3; } /* 가운데(선택 대상) */
+.stage-card.pos-left   { transform: translate(-150%, -50%) scale(0.78); opacity: 0.45; z-index: 2; } /* 왼쪽에 살짝 보임 */
+.stage-card.pos-right  { transform: translate( 50%, -50%) scale(0.78); opacity: 0.45; z-index: 2; } /* 오른쪽에 살짝 보임 */
+.stage-card.pos-hidden { transform: translate(-50%, -50%) scale(0.6);  opacity: 0;   z-index: 1; pointer-events: none; } /* 안 보임 */
+
+/* 잠긴 카드: 회색 표지 + 자물쇠 */
+.stage-card.locked {
+  background: linear-gradient(#b8bcc2, #d8dbdf); /* 회색 표지 */
+  cursor: default;              /* 눌러도 소용없음을 표시 */
+}
+
+/* 잠긴 카드의 자물쇠 그림 */
+.card-lock {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  top: 38%;                     /* 세로 중간쯤 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translate(-50%, -50%); /* 정확히 가운데 보정 */
+  font-size: 72px;              /* 큰 자물쇠 */
+  opacity: 0.7;                 /* 살짝 흐리게 */
+}
+
+/* 카드 표지 그림 요소들(1번 카드) */
+.card-moon  { position: absolute; top: 18px; right: 22px; font-size: 44px; }  /* 오른쪽 위 달 */
+.card-bunny { position: absolute; bottom: 118px; left: 50%; transform: translateX(-50%); font-size: 64px; } /* 언덕 위 토끼 */
+.card-cloud {                     /* 흰 구름(둥근 알약 모양) */
+  position: absolute;             /* 카드 안 원하는 위치에 */
+  background: rgba(255,255,255,0.95); /* 흰색 */
+  border-radius: 999px;           /* 완전 둥글게 */
+}
+.card-cloud.c1 { width: 110px; height: 34px; top: 64px;  left: 24px; }  /* 구름 1 위치·크기 */
+.card-cloud.c2 { width: 80px;  height: 26px; top: 130px; right: 30px; } /* 구름 2 위치·크기 */
+.card-hill  {                     /* 풀 언덕(카드 아래쪽 둥근 초록) */
+  position: absolute;             /* 카드 아래쪽에 */
+  bottom: 64px;                   /* 제목 띠 위에 */
+  left: -20%;                     /* 양옆으로 넉넉히 */
+  width: 140%;                    /* 카드보다 넓게(둥근 곡선) */
+  height: 90px;                   /* 언덕 높이 */
+  background: #7cc24f;            /* 풀색 */
+  border-radius: 50% 50% 0 0;     /* 위쪽만 둥글게 = 언덕 */
+}
+
+/* ── 카드 2(영차영차 줄다리기) 표지 그림 — 가을 운동회 테마 ── */
+#card-stage2 {
+  background: linear-gradient(#5db2e8, #cdeafd 60%, #e8c98f 60%); /* 하늘 → 모래 운동장 */
+}
+
+/* 만국기(운동회 깃발 줄) */
+.card-flags {
+  position: absolute;           /* 카드 위쪽에 */
+  top: 20px;
+  width: 100%;                  /* 가로로 쭉 */
+  text-align: center;           /* 가운데 정렬 */
+  font-size: 22px;              /* 깃발 크기 */
+  letter-spacing: 12px;         /* 깃발 사이 간격 */
+}
+
+/* 힘주는 나(왼쪽) */
+.card-me {
+  position: absolute;           /* 운동장 왼쪽에 */
+  bottom: 128px;
+  left: 38px;
+  font-size: 56px;              /* 큼직하게 */
+}
+
+/* 씨름 선수들(오른쪽) */
+.card-foe {
+  position: absolute;           /* 운동장 오른쪽에 */
+  bottom: 128px;
+  right: 34px;
+  font-size: 56px;              /* 큼직하게 */
+}
+
+/* 밧줄(나와 선수들 사이) */
+.card-rope {
+  position: absolute;           /* 둘 사이에 */
+  bottom: 150px;                /* 캐릭터 손 높이쯤 */
+  left: 90px;                   /* 나 오른쪽부터 */
+  right: 88px;                  /* 선수들 왼쪽까지 */
+  height: 8px;                  /* 밧줄 두께 */
+  border-radius: 4px;           /* 둥근 밧줄 */
+  background: repeating-linear-gradient(90deg, #a97b4f 0 12px, #8d6238 12px 24px); /* 꼬인 밧줄 무늬 */
+}
+
+/* 모래 운동장 경계선(입체감) */
+.card-sand {
+  position: absolute;           /* 하늘과 모래의 경계에 */
+  top: 60%;                     /* 배경 그라데이션 경계와 같은 위치 */
+  width: 100%;                  /* 가로로 쭉 */
+  height: 8px;                  /* 얇은 띠 */
+  background: #d4b076;          /* 조금 진한 모래색 */
+}
+
+/* ── 카드 3(뽀뽀 하트) 표지 그림 — 분홍 하늘 테마 ── */
+#card-stage3 {
+  background: linear-gradient(#ffd3e0, #fff0f5 65%, #ffb6c9 65%); /* 분홍 하늘 → 진분홍 바닥 */
+}
+
+/* 큰 하트(카드 가운데 위쪽) */
+.card-heart {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  top: 33%;                     /* 세로 위쪽 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translate(-50%, -50%); /* 정확히 가운데 보정 */
+  font-size: 110px;             /* 아주 큰 하트 */
+}
+
+/* 입술(하트 아래 — 입술로 그린다는 표시) */
+.card-lips {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  bottom: 96px;                 /* 제목 띠 위쪽 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translateX(-50%);  /* 가운데 보정 */
+  font-size: 54px;              /* 큼직한 입술 */
+}
+
+/* ── 카드 4: 복어 로켓(바닷속 파랑 테마 — 사용자 확정) ── */
+#card-stage4 {
+  background: linear-gradient(#9adcff, #4b9be0 55%, #2e6fb8 78%, #e8d9a0 78%); /* 밝은 물빛 → 깊은 바다 → 맨 아래 모래 띠(제목 띠가 하단 ~16%를 덮어서 그 위로 보이게 78%부터) */
+}
+
+/* 큰 복어(카드 가운데 위쪽) */
+.card-puffer {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  top: 36%;                     /* 세로 위쪽 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translate(-50%, -50%); /* 정확히 가운데 보정 */
+  font-size: 100px;             /* 아주 큰 복어 */
+}
+
+/* 물거품(흰 동그라미 글자를 크기·위치 다르게 흩어놓음) */
+.card-bubble {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  color: rgba(255,255,255,0.8); /* 반투명 흰색 */
+  font-weight: bold;            /* 동그라미가 또렷하게 */
+}
+.card-bubble.b1 { top: 12%; left: 22%; font-size: 22px; } /* 왼쪽 위 작은 거품 */
+.card-bubble.b2 { top: 20%; right: 18%; font-size: 30px; } /* 오른쪽 위 중간 거품 */
+.card-bubble.b3 { top: 56%; left: 16%; font-size: 16px; }  /* 왼쪽 아래 작은 거품 */
+
+/* ── 카드 5: 미소 사진관(따뜻한 크림·살구빛 테마 — 사용자 확정) ── */
+#card-stage5 {
+  background: linear-gradient(#ffe3bd, #fff6e6 60%, #eeb27c 60%); /* 살구빛 → 크림색 벽 → 따뜻한 나무 바닥 */
+}
+
+/* 걸려 있는 폴라로이드 사진(흰 테두리에 아래 여백이 넓은 그 스타일) */
+.card-photo {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  width: 64px;                  /* 사진 폭 */
+  height: 80px;                 /* 사진 높이(세로로 긴 폴라로이드 비율) */
+  background: #fff;             /* 흰 사진 테두리 */
+  box-shadow: 0 3px 8px rgba(0,0,0,0.2); /* 살짝 그림자(걸려 있는 느낌) */
+  font-size: 34px;              /* 안의 웃는 얼굴 크기 */
+  text-align: center;           /* 얼굴을 가로 가운데에 */
+  padding-top: 8px;             /* 얼굴 위 여백(아래는 자연히 넓게 남음 = 폴라로이드 느낌) */
+}
+.card-photo.p1 { top: 60px; left: 32px;  transform: rotate(-8deg); } /* 왼쪽, 살짝 기울여서 — 완료 배지 자리(왼쪽 위 ~52px)를 피해서 아래로(검증 확정: 배지가 사진 얼굴을 덮지 않게) */
+.card-photo.p2 { top: 36px; right: 30px; transform: rotate(7deg); }  /* 오른쪽 위, 반대로 기울여서 */
+
+/* 활짝 웃는 얼굴(카드 가운데) */
+.card-smile {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  top: 46%;                     /* 세로 중간쯤 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translate(-50%, -50%); /* 정확히 가운데 보정 */
+  font-size: 96px;              /* 아주 큰 웃는 얼굴 */
+}
+
+/* 사진기(웃는 얼굴 아래 — 찰칵 찍는다는 표시) */
+.card-camera {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  bottom: 78px;                 /* 제목 띠 위쪽 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translateX(-50%);  /* 가운데 보정 */
+  font-size: 50px;              /* 큼직한 사진기 */
+}
+
+/* ── 카드 6: 아이스크림 핥기(딸기 분홍 테마 — 사용자 확정) ── */
+/* 3번 뽀뽀 하트도 분홍이라, 이쪽은 더 진한 딸기색 + 아이스크림 그림(🍦🍓👅)으로 구분되게 했어요 */
+#card-stage6 {
+  background: linear-gradient(#ff9fb8, #fff5f8 55%, #ff85a8 76%); /* 진한 딸기 분홍 → 흰 크림 벽 → 딸기 바닥 */
+}
+
+/* 소프트콘 아이스크림(카드 가운데) */
+.card-cone {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  top: 42%;                     /* 세로 중간쯤 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translate(-50%, -50%); /* 정확히 가운데 보정 */
+  font-size: 104px;             /* 아주 큰 아이스크림 */
+}
+
+/* 딸기 장식 2개 */
+.card-berry { position: absolute; font-size: 32px; }              /* 공통: 카드 안 원하는 위치에 놓기 */
+.card-berry.b1 { top: 30px; right: 26px; transform: rotate(12deg); }   /* 오른쪽 위(완료 배지는 왼쪽 위라 안 겹침) */
+.card-berry.b2 { bottom: 112px; left: 24px; transform: rotate(-10deg); } /* 왼쪽 아래, 반대로 기울여서 */
+
+/* 혀(아이스크림 아래 — 혀로 핥는다는 표시) */
+.card-tongue {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  bottom: 86px;                 /* 제목 띠 위쪽 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translateX(-50%);  /* 가운데 보정 */
+  font-size: 46px;              /* 큼직한 혀 */
+}
+
+/* ── 카드 7: 과일 분류(혀 좌우) — 나무 좌판 테마(따뜻한 갈색·미색, 사용자 확정) ── */
+#card-stage7 {
+  background: linear-gradient(#fdf3e0, #f6e4c8 62%); /* 밝은 미색 벽 → 살짝 진한 미색(과일 색이 잘 보이게 연하게) */
+}
+
+/* 나무 좌판(카드 아래쪽 갈색 띠) */
+.card-desk {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  left: 0;                      /* 카드 왼쪽 끝부터 */
+  right: 0;                     /* 오른쪽 끝까지 */
+  bottom: 78px;                 /* 제목 띠 바로 위 */
+  height: 30px;                 /* 좌판 두께 */
+  background: linear-gradient(#d3a068 40%, #b87d4b 40%); /* 위쪽은 밝은 나무(빛 받는 면), 아래는 중간 갈색 */
+  border-top: 2px solid #8a5a33;    /* 상판 윗선(도톰해 보이게) */
+  border-bottom: 2px solid #8a5a33; /* 상판 아랫선 */
+}
+
+/* 빨간 사과(오른쪽으로 보낼 과일) — 좌판 위 오른쪽에 */
+.card-apple {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  bottom: 112px;                /* 좌판 위에 올려놓은 높이 */
+  right: 42px;                  /* 오른쪽에(오른쪽으로 보낸다는 뜻) */
+  font-size: 56px;              /* 큼직하게 */
+}
+
+/* 파란 포도(왼쪽으로 보낼 과일) — 좌판 위 왼쪽에 */
+.card-grape {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  bottom: 112px;                /* 사과와 같은 높이 */
+  left: 42px;                   /* 왼쪽에(왼쪽으로 보낸다는 뜻) */
+  font-size: 56px;              /* 사과와 같은 크기 */
+}
+
+/* 혀(가운데 — 혀를 좌우로 움직인다는 표시) */
+.card-lrtongue {
+  position: absolute;           /* 카드 안 원하는 위치에 */
+  bottom: 118px;                /* 두 과일 사이, 살짝 위에 */
+  left: 50%;                    /* 가로 중앙 */
+  transform: translateX(-50%);  /* 가운데 보정 */
+  font-size: 48px;              /* 큼직한 혀 */
+}
+
+/* 클리어 배지(스테이지를 깨면 나타남) */
+.card-badge {
+  position: absolute;           /* 카드 왼쪽 위에 */
+  top: 14px;
+  left: 14px;
+  padding: 8px 14px;            /* 알약 안 여백 */
+  border-radius: 999px;         /* 알약 모양 */
+  background: #7cb342;          /* 연두 배경 */
+  color: #fff;                  /* 흰 글자 */
+  font-size: 18px;              /* 잘 보이는 크기 */
+  font-weight: bold;            /* 굵게 */
+  z-index: 4;                   /* 그림들 위에 */
+}
+
+/* 카드 아래 제목 띠 */
+.card-title {
+  position: absolute;           /* 카드 맨 아래에 */
+  bottom: 0;
+  width: 100%;                  /* 카드 폭 가득 */
+  padding: 10px 0 12px;         /* 위아래 여백 */
+  background: rgba(255,255,255,0.92); /* 흰 띠 */
+  text-align: center;           /* 글자 가운데 */
+}
+.card-title b     { font-size: 24px; display: block; }              /* 스테이지 이름(크게) */
+.card-title small { font-size: 16px; color: #6b5d47; }              /* 운동 종류(작게) */
+
+/* 몇 번째 카드인지 점 표시(●○○) */
+#card-dots {
+  font-size: 22px;              /* 점 크기 */
+  letter-spacing: 10px;         /* 점 사이 간격 */
+  color: #7cb342;               /* 연두색 */
+}
+
+/* ═══ 게임 표지 화면(카드 확대판) ═══ */
+#cover-screen {
+  position: relative;           /* 배경 구름을 띄우는 기준 */
+  width: 100%;                  /* 화면 가득 */
+  height: 100%;
+  display: flex;                /* 내용을 가운데로 */
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;             /* 구름이 밖으로 안 나가게 */
+  background: linear-gradient(#5db2e8, #cdeafd 75%, #7cc24f 75%); /* 카드와 같은 하늘→풀숲 */
+}
+
+/* 표지 배경 구름(크게 3개) */
+.cover-cloud {
+  position: absolute;           /* 배경 원하는 위치에 */
+  background: rgba(255,255,255,0.9); /* 흰색 */
+  border-radius: 999px;         /* 둥글게 */
+}
+.cover-cloud.c1 { width: 260px; height: 72px; top: 12%;  left: 8%; }   /* 구름 1 */
+.cover-cloud.c2 { width: 180px; height: 54px; top: 26%;  right: 12%; } /* 구름 2 */
+.cover-cloud.c3 { width: 220px; height: 60px; top: 55%;  left: 16%; }  /* 구름 3 */
+
+/* 표지 가운데 내용 상자 */
+#cover-box {
+  position: relative;           /* 구름들 위에 */
+  z-index: 2;                   /* 구름보다 앞으로 */
+  text-align: center;           /* 글자 가운데 */
+  background: rgba(255,255,255,0.9); /* 흰 카드 느낌 */
+  padding: 44px 56px;           /* 넉넉한 여백 */
+  border-radius: 28px;          /* 둥근 모서리 */
+  box-shadow: 0 10px 30px rgba(0,0,0,0.18); /* 떠 있는 그림자 */
+}
+
+/* 표지 제목 */
+#cover-box h2 {
+  font-size: 42px;              /* 아주 큼직하게 */
+  margin-bottom: 16px;          /* 아래 설명과 간격 */
+}
+
+/* 표지 게임 설명 */
+#cover-desc {
+  font-size: 24px;              /* 잘 보이는 크기 */
+  line-height: 1.5;             /* 줄 간격 여유 */
+  color: #5a4d3a;               /* 부드러운 갈색 */
+  margin-bottom: 26px;          /* 아래 버튼과 간격 */
+}
+
+/* 표지 버튼 두 개 줄 */
+#cover-btns {
+  display: flex;                /* 나란히 배치 */
+  gap: 18px;                    /* 버튼 사이 간격 */
+  justify-content: center;      /* 가운데 정렬 */
+  margin-bottom: 16px;          /* 아래 안내와 간격 */
+}
+
+/* 표지 상태·안내 문구 */
+#cover-note {
+  font-size: 18px;              /* 안내 크기 */
+  color: #6b5d47;               /* 연갈색 */
+  min-height: 1.5em;            /* 내용 바뀌어도 안 덜컹이게 */
+  margin-bottom: 14px;          /* 아래 돌아가기와 간격 */
+}
+
+/* 돌아가기(글자만 있는 버튼) */
+#cover-back-btn {
+  font-size: 18px;              /* 읽기 좋은 크기 */
+  font-family: inherit;         /* 같은 글꼴 */
+  border: none;                 /* 테두리 없음 */
+  background: none;             /* 배경 없음(글자 버튼) */
+  color: #6b5d47;               /* 연갈색 */
+  cursor: pointer;              /* 손가락 커서 */
+  text-decoration: underline;   /* 밑줄(누를 수 있음을 표시) */
+}
+
+/* ═══ 본 화면: 좌우 분할 ═══ */
+#split {
+  width: 100%;                  /* 화면 가득 */
+  height: 100%;
+  display: flex;                /* 왼쪽·오른쪽을 나란히 배치 */
+  position: relative;           /* 전체 화면 모드에서 게임 패널을 겹쳐 놓기 위한 기준 */
+}
+
+/* ── 스테이지3(뽀뽀 하트) 전용: 분할 없이 카메라 전체 화면 (스펙 §1) ── */
+/* JS(showSplit)가 스테이지3일 때 #split에 cam-full 클래스를 붙였다 뗌 */
+#split.cam-full #cam-panel {
+  width: 100%;                  /* 카메라를 왼쪽 절반 → 화면 전체로 */
+}
+#split.cam-full #game-panel {
+  position: absolute;           /* 카메라 위에 투명하게 겹치기 */
+  left: 0;                      /* 왼쪽 끝부터 */
+  top: 0;                       /* 위쪽 끝부터 */
+  width: 100%;                  /* 화면 전체 */
+  height: 100%;
+  pointer-events: none;         /* 밑의 화면 조작을 가로막지 않게(캔버스는 구경만) */
+}
+#split.cam-full #practice-panel,
+#split.cam-full #clear-panel {
+  pointer-events: auto;         /* 겹침 모드에서도 연습·완료 카드의 버튼은 눌리게 */
+}
+/* 전체 화면 모드(스테이지3·6)에서는 왼쪽 위 "← 카드 고르기로" 버튼이 함께 뜨므로,
+   좁은 창에서 버튼이 게이지 왼쪽을 가리지 않게 게이지를 한 칸 아래로 내림
+   (스테이지5에서 같은 겹침이 실제로 확인돼 미소 게이지를 90px로 내렸던 것과 같은 조치) */
+#split.cam-full #jaw-meter {
+  top: 90px;                    /* 24px → 90px (버튼 아래로) */
+}
+
+/* ── 왼쪽 절반: 웹캠 ── */
+#cam-panel {
+  width: 50%;                   /* 화면의 왼쪽 절반 */
+  height: 100%;
+  position: relative;           /* 안의 상태표시를 겹쳐 놓기 위한 기준 */
+  background: #222;             /* 영상 로딩 전에는 어두운 배경 */
+}
+
+/* 웹캠 영상 */
+#webcam {
+  width: 100%;                  /* 왼쪽 절반을 가득 채움 */
+  height: 100%;
+  object-fit: cover;            /* 비율 유지하며 꽉 채움(남는 부분은 잘림) */
+  transform: scaleX(-1);        /* 좌우 반전 = 거울처럼 보이게(내가 움직이는 방향 그대로) */
+}
+
+/* 웹캠 위에 겹치는 밧줄 그림판(스테이지2 줄다리기용) — 그리는 내용은 JS(main.js) 담당 */
+#cam-rope {
+  position: absolute;           /* 웹캠 영상 위에 겹치기 */
+  left: 0;                      /* 왼쪽 끝부터 */
+  top: 0;                       /* 위쪽 끝부터 */
+  width: 100%;                  /* 패널 폭 가득 */
+  height: 100%;                 /* 패널 높이 가득 */
+  pointer-events: none;         /* 마우스 클릭을 가로채지 않게(밑의 화면이 눌리도록) */
+}
+
+/* ── 입 벌림 게이지(웹캠 위쪽에 겹침) ── */
+#jaw-meter {
+  position: absolute;           /* 웹캠 영상 위에 띄우기 */
+  top: 24px;                    /* 위에서 24px 아래 */
+  left: 50%;                    /* 가로 중앙으로 */
+  transform: translateX(-50%);  /* 정확히 가운데 정렬 보정 */
+  width: 70%;                   /* 웹캠 폭의 70% 크기 */
+  max-width: 420px;             /* 너무 커지지 않게 상한 */
+  padding: 12px 18px;           /* 상자 안 여백 */
+  border-radius: 14px;          /* 모서리 둥글게 */
+  background: rgba(0,0,0,0.55); /* 반투명 검정(영상 위에서 잘 보이게) */
+  color: #fff;                  /* 흰 글자 */
+  text-align: center;           /* 글자 가운데 정렬 */
+}
+
+/* "입 벌림 0.00" 글자 부분 */
+#jaw-label {
+  font-size: 22px;              /* 큼직한 글자 */
+  margin-bottom: 8px;           /* 아래 막대와의 간격 */
+}
+
+/* 숫자 부분만 따로 — 잘 띄게 */
+#jaw-value {
+  font-weight: bold;            /* 굵은 글씨 */
+  font-size: 26px;              /* 숫자는 더 크게 */
+  color: #ffd54f;               /* 노란색(눈에 확 띄게) */
+}
+
+/* 게이지 빈 틀(회색 막대) */
+#jaw-bar {
+  position: relative;           /* 안의 기준선을 원하는 위치에 놓기 위한 기준 */
+  width: 100%;                  /* 상자 폭 가득 */
+  height: 18px;                 /* 막대 두께 */
+  border-radius: 9px;           /* 막대도 둥글게 */
+  background: rgba(255,255,255,0.25); /* 연한 회색(아직 안 채워진 부분) */
+  overflow: hidden;             /* 채움 막대가 틀 밖으로 안 나가게 */
+}
+
+/* "벌렸다" 기준선 — 막대의 60% 지점에 세운 흰 눈금
+   (여기를 넘으면 벌린 것으로 인정. 위치는 JS의 OPEN_THR(0.60)와 맞춰둠) */
+#jaw-thr {
+  position: absolute;           /* 막대 위의 원하는 위치에 띄우기 */
+  left: 60%;                    /* 왼쪽에서 60% 지점(=기준값 0.60) */
+  top: 0;                       /* 막대 맨 위부터 */
+  width: 3px;                   /* 가는 세로선 */
+  height: 100%;                 /* 막대 높이 가득 */
+  background: #fff;             /* 흰색 눈금 */
+}
+
+/* "크게 벌렸다"(2칸 점프) 기준선 — 연습이 끝나면 JS가 내 기준값 위치에 표시 */
+#jaw-thr2 {
+  position: absolute;           /* 막대 위의 원하는 위치에 띄우기 */
+  left: 85%;                    /* 시작 위치(실제 위치는 연습 후 JS가 계산해 넣음) */
+  top: 0;                       /* 막대 맨 위부터 */
+  width: 3px;                   /* 가는 세로선 */
+  height: 100%;                 /* 막대 높이 가득 */
+  background: #ffd54f;          /* 금색 눈금(2칸 보상의 상징색) */
+}
+
+/* 값만큼 채워지는 부분 — 너비(width)는 JS가 매 프레임 조절 */
+#jaw-fill {
+  width: 0%;                    /* 처음엔 0(입 다문 상태) */
+  height: 100%;                 /* 틀 높이 가득 */
+  border-radius: 9px;           /* 둥근 모양 유지 */
+  background: #7cb342;          /* 연두색(채워진 부분) */
+}
+
+/* ── 입 다물기 게이지(입 벌림 게이지 바로 아래에 겹침) — 스테이지2 줄다리기용 ── */
+#press-meter {
+  position: absolute;           /* 웹캠 영상 위에 띄우기 */
+  top: 140px;                   /* 입 벌림 게이지 아래쪽에 */
+  left: 50%;                    /* 가로 중앙으로 */
+  transform: translateX(-50%);  /* 정확히 가운데 정렬 보정 */
+  width: 70%;                   /* 웹캠 폭의 70% 크기(위 게이지와 동일) */
+  max-width: 420px;             /* 너무 커지지 않게 상한 */
+  padding: 12px 18px;           /* 상자 안 여백 */
+  border-radius: 14px;          /* 모서리 둥글게 */
+  background: rgba(0,0,0,0.55); /* 반투명 검정(영상 위에서 잘 보이게) */
+  color: #fff;                  /* 흰 글자 */
+  text-align: center;           /* 글자 가운데 정렬 */
+}
+
+/* "입 다물기 0.00" 글자 부분 */
+#press-label {
+  font-size: 22px;              /* 큼직한 글자 */
+  margin-bottom: 8px;           /* 아래 막대와의 간격 */
+}
+
+/* 입 다물기 숫자 부분만 따로 — 잘 띄게 */
+#press-value {
+  font-weight: bold;            /* 굵은 글씨 */
+  font-size: 26px;              /* 숫자는 더 크게 */
+  color: #ff8a65;               /* 주황빛(입 벌림의 노랑과 구분) */
+}
+
+/* 입 다물기 게이지 빈 틀(회색 막대) */
+#press-bar {
+  position: relative;           /* 나중에 기준선을 놓을 기준 */
+  width: 100%;                  /* 상자 폭 가득 */
+  height: 18px;                 /* 막대 두께 */
+  border-radius: 9px;           /* 막대도 둥글게 */
+  background: rgba(255,255,255,0.25); /* 연한 회색(아직 안 채워진 부분) */
+  overflow: hidden;             /* 채움 막대가 틀 밖으로 안 나가게 */
+}
+
+/* 입 다물기 값만큼 채워지는 부분 — 너비는 JS가 매 프레임 조절 */
+#press-fill {
+  width: 0%;                    /* 처음엔 0(힘 안 준 상태) */
+  height: 100%;                 /* 틀 높이 가득 */
+  border-radius: 9px;           /* 둥근 모양 유지 */
+  background: #ff8a65;          /* 주황빛(힘의 색) */
+}
+
+/* "버티는 중" 판정선 — 게임 시작 때 JS가 내 기준값의 45%(1세트) 위치에 표시 */
+#press-thr {
+  position: absolute;           /* 막대 위의 원하는 위치에 띄우기 */
+  left: 15%;                    /* 시작 위치(실제 위치는 게임 시작 때 JS가 계산해 넣음) */
+  top: 0;                       /* 막대 맨 위부터 */
+  width: 3px;                   /* 가는 세로선 */
+  height: 100%;                 /* 막대 높이 가득 */
+  background: #fff;             /* 흰색 눈금 */
+}
+
+/* ── 카드 맵으로 돌아가는 버튼(왼쪽 위) — 스테이지3(전체 화면)·스테이지5(미소 사진관) ── */
+#cam-back-btn {
+  position: absolute;           /* 웹캠 영상 위에 띄우기 */
+  top: 24px;                    /* 위에서 24px */
+  left: 24px;                   /* 왼쪽에서 24px */
+  z-index: 5;                   /* 겹침 캔버스보다 앞에(가려지지 않게) */
+  font-size: 18px;              /* 읽기 좋은 크기 */
+  font-family: inherit;         /* 페이지와 같은 글꼴 */
+  padding: 10px 18px;           /* 누르기 쉽게 넉넉히 */
+  border: none;                 /* 기본 테두리 제거 */
+  border-radius: 999px;         /* 알약 모양 */
+  background: rgba(0,0,0,0.55); /* 반투명 검정(다른 오버레이와 같은 톤) */
+  color: #fff;                  /* 흰 글자 */
+  cursor: pointer;              /* 손가락 커서 */
+}
+#cam-back-btn:hover { background: rgba(0,0,0,0.75); } /* 마우스 올리면 진하게 */
+
+/* ═══ 볼 부풀리기 값 상자(스테이지4 복어 로켓) — 값 + 변화량 + 인식 표시 ═══ */
+#puff-meter {
+  position: absolute;           /* 웹캠 영상 위에 띄우기 */
+  top: 24px;                    /* 위에서 24px 아래(스테이지4에선 이 상자만 보여서 맨 위 자리) */
+  left: 50%;                    /* 가로 중앙으로 */
+  transform: translateX(-50%);  /* 정확히 가운데 정렬 보정 */
+  width: 80%;                   /* 웹캠 폭의 80% 크기(값+변화량 한 줄이 좁은 창에서도 들어가게 다른 게이지보다 살짝 넓게) */
+  max-width: 460px;             /* 너무 커지지 않게 상한 */
+  padding: 12px 18px;           /* 상자 안 여백 */
+  border-radius: 14px;          /* 모서리 둥글게 */
+  background: rgba(0,0,0,0.55); /* 반투명 검정(영상 위에서 잘 보이게) */
+  color: #fff;                  /* 흰 글자 */
+  text-align: center;           /* 글자 가운데 정렬 */
+}
+
+/* "볼 너비 0.000" / "입술 모음 0.00" 글자 줄 */
+.puff-row {
+  font-size: 22px;              /* 큼직한 글자 */
+  line-height: 1.6;             /* 두 줄 사이 간격 */
+  white-space: nowrap;          /* 좁은 창에서도 라벨-숫자-변화량이 줄 중간에서 꺾이지 않게(face-status와 같은 방식) */
+}
+
+/* 두 숫자 부분만 따로 — 잘 띄게 */
+#cheek-value, #puffpk-value {
+  font-weight: bold;            /* 굵은 글씨 */
+  font-size: 26px;              /* 숫자는 더 크게 */
+  color: #ffd54f;               /* 노란색(눈에 확 띄게) */
+}
+
+/* 평소 대비 변화량(+0.017 같은 표시) — 판정에 쓰는 진짜 신호라 연두색으로 구분 */
+.puff-delta {
+  font-weight: bold;            /* 굵은 글씨 */
+  font-size: 20px;              /* 본 숫자보다 살짝 작게 */
+  color: #8ef58e;               /* 연두색(변화량 = 판정 신호) */
+  margin-left: 8px;             /* 본 숫자와의 간격 */
+}
+
+/* "부풀리는 중!" 표시 줄 — 자리는 항상 차지하고 글자만 보였다 안 보였다(상자 높이가 덜컹이지 않게) */
+#puff-state {
+  color: #ffd54f;               /* 노란색(잘 띄게) */
+  font-weight: bold;            /* 굵은 글씨 */
+  visibility: hidden;           /* 평소엔 안 보임(하지만 줄 높이는 유지 — display:none과의 차이) */
+}
+#puff-state.on {
+  visibility: visible;          /* 부풀림으로 인식되는 동안만 보임(JS가 on 클래스를 붙였다 뗌) */
+}
+
+/* ── 입술 오므림 게이지(웹캠 위쪽) — 스테이지3 뽀뽀 하트용 ── */
+#pucker-meter {
+  position: absolute;           /* 웹캠 영상 위에 띄우기 */
+  top: 24px;                    /* 위에서 24px 아래(스테이지3에선 이 게이지만 보여서 맨 위 자리) */
+  left: 50%;                    /* 가로 중앙으로 */
+  transform: translateX(-50%);  /* 정확히 가운데 정렬 보정 */
+  width: 70%;                   /* 웹캠 폭의 70% 크기(다른 게이지와 동일) */
+  max-width: 420px;             /* 너무 커지지 않게 상한 */
+  padding: 12px 18px;           /* 상자 안 여백 */
+  border-radius: 14px;          /* 모서리 둥글게 */
+  background: rgba(0,0,0,0.55); /* 반투명 검정(영상 위에서 잘 보이게) */
+  color: #fff;                  /* 흰 글자 */
+  text-align: center;           /* 글자 가운데 정렬 */
+}
+
+/* "입술 오므림 0.00" 글자 부분 */
+#pucker-label {
+  font-size: 22px;              /* 큼직한 글자 */
+  margin-bottom: 8px;           /* 아래 막대와의 간격 */
+}
+
+/* 오므림 숫자 부분만 따로 — 잘 띄게 */
+#pucker-value {
+  font-weight: bold;            /* 굵은 글씨 */
+  font-size: 26px;              /* 숫자는 더 크게 */
+  color: #ff8ab5;               /* 분홍빛(스테이지3 테마색 — 다른 게이지와 구분) */
+}
+
+/* 오므림 게이지 빈 틀(회색 막대) */
+#pucker-bar {
+  position: relative;           /* 안의 판정선 눈금을 원하는 위치에 놓기 위한 기준 */
+  width: 100%;                  /* 상자 폭 가득 */
+  height: 18px;                 /* 막대 두께 */
+  border-radius: 9px;           /* 막대도 둥글게 */
+  background: rgba(255,255,255,0.25); /* 연한 회색(아직 안 채워진 부분) */
+  overflow: hidden;             /* 채움 막대가 틀 밖으로 안 나가게 */
+}
+
+/* 오므림 값만큼 채워지는 부분 — 너비는 JS가 매 프레임 조절 */
+#pucker-fill {
+  width: 0%;                    /* 처음엔 0(오므리지 않은 상태) */
+  height: 100%;                 /* 틀 높이 가득 */
+  border-radius: 9px;           /* 둥근 모양 유지 */
+  background: #ff5c8a;          /* 분홍(입술 커서 점과 같은 색) */
+}
+
+/* "오므렸다" 판정선 — 캘리브레이션(스펙 3단계) 후 JS가 내 기준 위치에 표시 */
+#pucker-thr {
+  position: absolute;           /* 막대 위의 원하는 위치에 띄우기 */
+  left: 60%;                    /* 시작 위치(실제 위치는 연습 후 JS가 계산해 넣음) */
+  top: 0;                       /* 막대 맨 위부터 */
+  width: 3px;                   /* 가는 세로선 */
+  height: 100%;                 /* 막대 높이 가득 */
+  background: #fff;             /* 흰색 눈금 */
+}
+
+/* ── 미소 게이지(웹캠 위쪽) — 스테이지5 미소 사진관용 ── */
+#smile-meter {
+  position: absolute;           /* 웹캠 영상 위에 띄우기 */
+  top: 90px;                    /* 위에서 90px 아래 — 왼쪽 위 "← 카드 고르기로" 버튼(스테이지5에서도 표시) 아래로 내림(검증 확정: 분할 화면에서는 top 24px면 일반 노트북 폭에서 버튼이 게이지 왼쪽을 가림) */
+  left: 50%;                    /* 가로 중앙으로 */
+  transform: translateX(-50%);  /* 정확히 가운데 정렬 보정 */
+  width: 70%;                   /* 웹캠 폭의 70% 크기(다른 게이지와 동일) */
+  max-width: 420px;             /* 너무 커지지 않게 상한 */
+  padding: 12px 18px;           /* 상자 안 여백 */
+  border-radius: 14px;          /* 모서리 둥글게 */
+  background: rgba(0,0,0,0.55); /* 반투명 검정(영상 위에서 잘 보이게) */
+  color: #fff;                  /* 흰 글자 */
+  text-align: center;           /* 글자 가운데 정렬 */
+}
+
+/* "미소 0.00" 글자 부분 */
+#smile-label {
+  font-size: 22px;              /* 큼직한 글자 */
+  margin-bottom: 8px;           /* 아래 막대와의 간격 */
+}
+
+/* 미소 숫자 부분만 따로 — 잘 띄게 */
+#smile-value {
+  font-weight: bold;            /* 굵은 글씨 */
+  font-size: 26px;              /* 숫자는 더 크게 */
+  color: #ffb74d;               /* 살구빛 주황(스테이지5 테마색 — 다른 게이지와 구분) */
+}
+
+/* 미소 게이지 빈 틀(회색 막대) */
+#smile-bar {
+  position: relative;           /* 안의 판정선 눈금을 원하는 위치에 놓기 위한 기준 */
+  width: 100%;                  /* 상자 폭 가득 */
+  height: 18px;                 /* 막대 두께 */
+  border-radius: 9px;           /* 막대도 둥글게 */
+  background: rgba(255,255,255,0.25); /* 연한 회색(아직 안 채워진 부분) */
+  overflow: hidden;             /* 채움 막대가 틀 밖으로 안 나가게 */
+}
+
+/* 미소 값만큼 채워지는 부분 — 너비는 JS가 매 프레임 조절 */
+#smile-fill {
+  width: 0%;                    /* 처음엔 0(웃지 않은 상태) */
+  height: 100%;                 /* 틀 높이 가득 */
+  border-radius: 9px;           /* 둥근 모양 유지 */
+  background: #ffa726;          /* 살구 주황(따뜻한 테마색) */
+}
+
+/* "미소" 판정선 — 캘리브레이션(스펙 2단계) 후 JS가 내 기준 위치에 표시 */
+#smile-thr {
+  position: absolute;           /* 막대 위의 원하는 위치에 띄우기 */
+  left: 60%;                    /* 시작 위치(실제 위치는 연습 후 JS가 계산해 넣음) */
+  top: 0;                       /* 막대 맨 위부터 */
+  width: 3px;                   /* 가는 세로선 */
+  height: 100%;                 /* 막대 높이 가득 */
+  background: #fff;             /* 흰색 눈금 */
+}
+
+/* ── 혀 좌우 값 상자(스테이지7 과일 분류용) — 숫자 세 줄짜리 상자(스테이지4 값 상자와 같은 방식) ── */
+#lr-meter {
+  position: absolute;           /* 웹캠 영상 위에 띄우기 */
+  top: 90px;                    /* 위에서 90px 아래 — 왼쪽 위 "← 카드 고르기로" 버튼(스테이지7에서도 표시)과 안 겹치게(스테이지5에서 확정된 자리) */
+  left: 50%;                    /* 가로 중앙으로 */
+  transform: translateX(-50%);  /* 정확히 가운데 정렬 보정 */
+  width: 80%;                   /* 웹캠 폭의 80% 크기(숫자가 여러 개라 값 상자와 같은 폭) */
+  max-width: 460px;             /* 너무 커지지 않게 상한 */
+  padding: 12px 18px;           /* 상자 안 여백 */
+  border-radius: 14px;          /* 모서리 둥글게 */
+  background: rgba(0,0,0,0.55); /* 반투명 검정(영상 위에서 잘 보이게) */
+  color: #fff;                  /* 흰 글자 */
+  text-align: center;           /* 글자 가운데 정렬 */
+}
+
+/* 값 상자 안의 글자 줄 */
+.lr-row {
+  font-size: 22px;              /* 큼직한 글자 */
+  line-height: 1.6;             /* 줄 사이 간격 */
+  white-space: nowrap;          /* 좁은 창에서도 줄 중간에서 꺾이지 않게 */
+}
+
+/* 보조 숫자 줄(왼·오 점 수, 입 벌림) — 참고용이라 한 단계 작게 */
+.lr-small {
+  font-size: 17px;              /* 작은 글자 */
+  opacity: 0.85;                /* 살짝 연하게(주인공은 위의 balance 값) */
+}
+
+/* balance 숫자 — 이 게임의 핵심 값이라 가장 크고 눈에 띄게 */
+#lr-balance {
+  font-weight: bold;            /* 굵은 글씨 */
+  font-size: 28px;              /* 가장 큰 숫자 */
+  color: #ffd54f;               /* 노란색(다른 게임의 값 표시와 같은 톤) */
+}
+
+/* 지금 혀가 어느 쪽인지 표시하는 줄(왼쪽 / 중앙 / 오른쪽) */
+#lr-state {
+  margin-top: 4px;              /* 위 줄과 살짝 띄우기 */
+  font-weight: bold;            /* 굵은 글씨 */
+  color: #a5d6a7;               /* 연두색(상태 표시 — 다른 게임의 "부풀리는 중!"과 같은 색) */
+}
+
+/* 얼굴 인식 상태 표시줄(웹캠 위에 겹침) */
+#face-status {
+  position: absolute;           /* 웹캠 영상 위에 띄우기 */
+  left: 50%;                    /* 가로 중앙으로 */
+  transform: translateX(-50%);  /* 정확히 가운데 정렬 보정 */
+  bottom: 24px;                 /* 아래에서 24px 위 */
+  padding: 10px 22px;           /* 상자 안 여백 */
+  border-radius: 999px;         /* 알약 모양(완전 둥근 모서리) */
+  background: rgba(0,0,0,0.55); /* 반투명 검정(영상 위에서도 잘 보이게) */
+  color: #fff;                  /* 흰 글자 */
+  font-size: 20px;              /* 상태 글자 크게 */
+  white-space: nowrap;          /* 글자가 줄바꿈되지 않게 */
+}
+
+/* 상태 점(●) — 색은 JS가 초록/회색으로 바꿔줌 */
+#face-dot {
+  color: #95a5a6;               /* 처음엔 회색(아직 못 찾음) */
+  margin-right: 8px;            /* 점과 글자 사이 간격 */
+}
+
+/* ── 오른쪽 절반: 게임 ── */
+#game-panel {
+  width: 50%;                   /* 화면의 오른쪽 절반 */
+  height: 100%;
+  position: relative;           /* 안의 연습 카드를 겹쳐 놓기 위한 기준 */
+}
+
+/* ── 연습(캘리브레이션) 카드 & 완료 카드 — 게임 화면 위에 겹쳐 뜨는 안내 상자 ── */
+#practice-panel,
+#clear-panel {
+  position: absolute;           /* 캔버스 위에 띄우기 */
+  top: 50%;                     /* 세로 중앙으로 */
+  left: 50%;                    /* 가로 중앙으로 */
+  transform: translate(-50%, -50%); /* 정확히 한가운데 정렬 보정 */
+  width: 80%;                   /* 게임 화면 폭의 80% */
+  max-width: 520px;             /* 너무 커지지 않게 상한 */
+  padding: 36px 28px;           /* 카드 안 여백 넉넉하게 */
+  border-radius: 24px;          /* 모서리 둥글게 */
+  background: rgba(255,255,255,0.93); /* 거의 불투명한 흰색(뒤 게임이 살짝 비침) */
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18); /* 카드가 떠 있는 느낌의 그림자 */
+  text-align: center;           /* 안의 글자 모두 가운데 정렬 */
+}
+
+/* 연습 카드·완료 카드 제목 */
+#practice-panel h2,
+#clear-panel h2 {
+  font-size: 32px;              /* 큼직한 제목 */
+  margin-bottom: 18px;          /* 아래 안내문과 간격 */
+}
+
+/* ── 미소 사진관 엔딩 전용: 완료 카드를 아래쪽에 작게 — 위의 앨범(사진 5장)을 가리지 않게(사용자 확정) ── */
+#clear-panel.album-low {
+  top: auto;                    /* 세로 가운데 고정 풀기 */
+  bottom: 18px;                 /* 화면 아래에서 18px */
+  transform: translateX(-50%);  /* 가로만 가운데 정렬 */
+  padding: 18px 24px;           /* 안 여백을 줄여 카드를 낮게 */
+}
+#clear-panel.album-low h2 {
+  font-size: 24px;              /* 제목을 작게(앨범이 주인공) */
+  margin-bottom: 8px;           /* 간격도 촘촘하게 */
+}
+#clear-panel.album-low .practice-guide {
+  font-size: 20px;              /* 축하 문구도 작게 */
+  margin-bottom: 8px;           /* 간격 줄이기 */
+}
+#clear-panel.album-low #clear-stats {
+  font-size: 20px;              /* 기록 글자(18px는 어르신에게 너무 작다는 검증 지적으로 20px 유지) */
+  margin-bottom: 2px;           /* 바로 아래 "지금까지" 줄과 촘촘하게 */
+}
+#clear-panel.album-low #clear-total {
+  font-size: 18px;              /* 누적 줄만 한 단계 작게 — 카드가 높아져 위의 앨범 사진을 가리지 않게 */
+  margin-bottom: 10px;          /* 버튼과의 간격도 줄이기 */
+}
+#clear-panel.album-low .big-btn {
+  font-size: 20px;              /* 버튼 글자를 한 단계 줄여서 */
+  padding: 12px 20px;           /* 좁은 창에서도 버튼 두 개가 한 줄에 들어가게(검증 확정: 두 줄로 꺾이면 카드가 커져 사진을 가림) */
+}
+
+/* 완료 카드의 이번 판 기록 글자 */
+#clear-stats {
+  font-size: 22px;              /* 읽기 좋은 크기 */
+  color: #5a4d3a;               /* 부드러운 갈색 */
+  margin-bottom: 6px;           /* 바로 아래 "지금까지" 줄과 붙여 놓기(한 묶음으로 읽히게) */
+}
+
+/* 완료 카드의 "지금까지" 누적 기록 줄 — 이번 판 기록 바로 아래 */
+#clear-total {
+  font-size: 20px;              /* 이번 판 기록보다 한 단계만 작게(18px는 어르신에게 작다는 검증 지적이 있었음) */
+  color: #8a7a63;               /* 한 톤 연한 갈색 — 주인공은 "이번 판" 기록 */
+  margin-bottom: 24px;          /* 아래 버튼과 간격 */
+}
+
+/* 연습 안내 문구("입을 크게 아~ …") */
+.practice-guide {
+  font-size: 26px;              /* 잘 보이는 크기 */
+  line-height: 1.5;             /* 줄 간격 여유 있게 */
+  color: #5a4d3a;               /* 부드러운 갈색 */
+  margin-bottom: 22px;          /* 아래 동그라미와 간격 */
+}
+
+/* 진행 동그라미 3개가 들어가는 줄 */
+#practice-dots {
+  font-size: 46px;              /* 동그라미 큼직하게 */
+  letter-spacing: 18px;         /* 동그라미 사이 간격 벌리기 */
+  margin-bottom: 18px;          /* 아래 문구와 간격 */
+  color: #b8b0a0;               /* 아직 안 한 것: 회색 */
+}
+
+/* 완료한 동그라미(JS가 done 클래스를 붙여줌) */
+.practice-dot.done {
+  color: #7cb342;               /* 완료: 연두색 */
+}
+
+/* 응원·안내 문구 */
+#practice-msg {
+  font-size: 20px;              /* 읽기 좋은 크기 */
+  color: #6b5d47;               /* 연갈색 */
+  min-height: 1.5em;            /* 글이 바뀌어도 카드 높이 안 덜컹이게 */
+  margin-bottom: 24px;          /* 아래 버튼과 간격 */
+}
+
+/* ── 공용 큰 버튼(연습 카드의 "게임 시작" 등) ── */
+.big-btn {
+  font-size: 24px;              /* 버튼 글자 크게 */
+  font-family: inherit;         /* 페이지와 같은 글꼴 */
+  padding: 16px 40px;           /* 누르기 쉽게 넉넉히 */
+  border: none;                 /* 기본 테두리 제거 */
+  border-radius: 16px;          /* 모서리 둥글게 */
+  background: #7cb342;          /* 연두색 */
+  color: #fff;                  /* 흰 글자 */
+  cursor: pointer;              /* 손가락 커서 */
+  box-shadow: 0 4px 10px rgba(0,0,0,0.15); /* 살짝 그림자 */
+}
+
+/* 큰 버튼: 마우스 올렸을 때 */
+.big-btn:hover {
+  background: #689632;          /* 진한 연두 */
+}
+
+/* 큰 버튼: 아직 누를 수 없을 때(연습 3번 전) */
+.big-btn:disabled {
+  background: #b8b0a0;          /* 회색 */
+  cursor: default;              /* 일반 커서(못 누름을 표시) */
+  box-shadow: none;             /* 그림자도 제거(가라앉은 느낌) */
+}
+
+/* 게임 캔버스(도화지) */
+#game-canvas {
+  width: 100%;                  /* 오른쪽 절반을 가득 채움 */
+  height: 100%;
+  display: block;               /* 캔버스 아래 미세한 빈틈 제거 */
+}

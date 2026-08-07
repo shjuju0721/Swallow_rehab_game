@@ -15,6 +15,10 @@ export const face = {
   cheek: 0,         // 볼 너비 점수(얼굴 세로 길이로 나눈 값, 대략 0.2~0.4) — 복어 로켓(볼 부풀리기)용. 볼을 부풀리면 커짐
   innerLip: [],     // 입술 "안쪽" 둘레 점 20개(영상 기준 0~1) — 아이스크림 핥기(혀 내밀기)에서 입 안 영역을 만드는 데 씀
   hasLip: false,    // 입 안 둘레 좌표를 한 번이라도 받았는가
+  lm: null,         // 얼굴 점 478개 원본 목록(영상 기준 0~1) — 러너(혀 위아래 모델)가 입 주변 31점 박스를 만드는 데 씀. 얼굴이 안 보이면 null
+  pitch: 0,         // ★고개를 위아래로 끄덕인 각도(도) — 떠먹여주기(스테이지10)의 "턱 당겨 꿀꺽" 판정용
+  hasPitch: false,  // 이번 프레임에 고개 각도를 받았는가(못 받으면 코끝 높이로 대신 판정)
+  nose: { x: 0, y: 0 }, // 코끝(1번 점) 위치(영상 기준 0~1) — 고개를 "아래로" 숙였는지 방향을 확인하는 데 씀
 };
 
 // 입술 안쪽 둘레의 점 번호 20개 — 데스크톱에서 검증된 tongue_color_test.py의 목록을 그대로 가져옴
@@ -53,6 +57,9 @@ const modelPromise = (async () => {
     runningMode: "VIDEO",           // 동영상(웹캠) 모드로 동작
     numFaces: 1,                    // 얼굴은 1명만 찾기(가볍고 빠르게)
     outputFaceBlendshapes: true,    // 표정 점수 받기(입 벌림 등) ← 우리 게임의 핵심!
+    // ★머리 자세(4×4 행렬) 받기 — 떠먹여주기(스테이지10)의 "턱 당겨 꿀꺽"을 재려면 꼭 필요합니다.
+    //   표정 점수에는 "고개를 얼마나 숙였나"가 없어서, 이 행렬에서 각도를 꺼내 씁니다(옛 데스크톱판에서 검증된 방식)
+    outputFacialTransformationMatrixes: true,
   });
 })().catch((e) => {
   console.error("얼굴 모델 로드 실패:", e);   // 실패하면 콘솔에 이유를 남김
@@ -87,12 +94,15 @@ export function updateFace(now) {
   // 얼굴을 못 찾았으면 "안 보임"으로 표시하고 끝
   if (!result.faceLandmarks || result.faceLandmarks.length === 0) {
     face.visible = false;                           // 얼굴 안 보임
+    face.lm = null;                                 // 원본 좌표도 없음(혀 위아래 모델이 헛짚지 않게)
+    face.hasPitch = false;                          // 고개 각도도 없음(떠먹여주기가 헛짚지 않게)
     return;                                         // 여기서 종료
   }
   face.visible = true;                              // 얼굴 찾음!
 
   // 입 중심 위치 저장 — 13번(윗입술 안쪽)과 14번(아랫입술 안쪽) 점의 한가운데
   const lm = result.faceLandmarks[0];               // 첫 번째(유일한) 얼굴의 좌표 목록(478개 점)
+  face.lm = lm;                                     // 원본 좌표 목록 그대로 내보내기(러너의 혀 위아래 모델이 씀)
   face.mouth.x = (lm[13].x + lm[14].x) / 2;         // 입 중심의 가로 위치(0~1, 영상 기준)
   face.mouth.y = (lm[13].y + lm[14].y) / 2;         // 입 중심의 세로 위치(0~1, 영상 기준)
   face.mouth.has = true;                            // 좌표를 받았다고 표시
@@ -112,6 +122,22 @@ export function updateFace(now) {
     const b = dist(lm[291], lm[364]) / fh;          // ② 오른쪽 입꼬리(291) ~ 오른쪽 턱선(364)
     const c = dist(lm[137], lm[366]) / fh;          // ③ 양쪽 턱선 너비(137 ~ 366)
     face.cheek = (a + b + c) / 3;                   // 세 값의 평균 = 볼 너비 점수(부풀리면 커짐)
+  }
+
+  // ★코끝 위치 저장 — 고개를 "아래로" 숙였는지 방향을 확인하는 데 씁니다(1번 점 = 코끝)
+  face.nose.x = lm[1].x;                            // 코끝 가로 위치(0~1)
+  face.nose.y = lm[1].y;                            // 코끝 세로 위치(0~1. 고개를 숙이면 화면에서 아래로 = 값이 커짐)
+
+  // ★고개 위아래 각도(pitch) 저장 — 떠먹여주기(스테이지10)의 "턱 당겨 꿀꺽" 판정용
+  //   머리 자세 행렬(4×4)은 한 줄로 늘어선 16칸으로 오는데, 그중 [9]·[10]칸이 위아래 회전 정보예요
+  //   (옛 데스크톱판 stage_game.py의 atan2(-matrix[2][1], matrix[2][2])와 같은 계산 — 검증된 식 그대로)
+  const mats = result.facialTransformationMatrixes;  // 머리 자세 행렬 목록
+  if (mats && mats.length > 0 && mats[0].data) {     // 이번 프레임에 행렬을 받았으면
+    const m = mats[0].data;                          // 16칸짜리 숫자 목록
+    face.pitch = Math.atan2(-m[9], m[10]) * 180 / Math.PI; // 라디안 → 도(度)로 바꿔서 저장
+    face.hasPitch = true;                            // 각도를 받았다고 표시
+  } else {                                           // 못 받았으면(기기·모델에 따라 없을 수 있음)
+    face.hasPitch = false;                           // 표시만 해 둠 — 그때는 코끝 높이로 대신 판정합니다
   }
 
   // 표정 점수들을 face.blend에 저장 (예: jawOpen, mouthSmile, mouthPucker …)

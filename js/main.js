@@ -13,7 +13,12 @@ import { scanTongue } from "./tongue.js"; // 혀 색 인식 공용 도구 가져
                                           //   ★ 인식이 다시 이상해지면: scanTongue(webcamEl, face.innerLip, true)의 세 번째 값을 true로 주면
                                           //     혀로 잡힌 점을 색칠한 그림(paint)이 나옴 — 카메라 위에 겹쳐 그리는 진단법은 HANDOFF2.md §17.6 참고
 import { drawFruitBg, drawFruitGame, resetFruit, onFruitDir, updateFruit, isFruitDone, isFruitWon, getFruitStats } from "./fruit.js"; // 과일 분류(스테이지 7): 배경 + 세로 통로 과일 줄·좌우 더미·축하 폭죽(스펙 5~6단계)
+import { loadUDModel, resetUD, updateUDScan, udDir, getUDInfo } from "./updown.js"; // 혀 위아래 판정 도구(스테이지 8 러너 — 옛 3D판에서 검증된 tfjs 모델을 그대로 이식)
+import { drawRunnerBg, drawRunnerGame, resetRunner, updateRunner, getRunnerState, runnerAct, isRunnerDone, isRunnerWon } from "./runner.js"; // 러너 그림·달리기(스테이지 8: 달리기·장애물 10개·혀 판정으로 점프/숙이기·골인 — 스펙 6단계)
+import { startMic, updateMic, getMicInfo, resetMic, takeCough, takeReject, setCoughThresholds } from "./mic.js"; // ★마이크 소리 크기 재기 + 기침 판정 + 판정 문턱 교체(스테이지 9 기침 볼링 — 이 프로젝트에서 소리를 쓰는 첫 게임)
+import { drawBowlingScene, updateBowling, rollBall, resetBowling, getBowlingInfo, isBowlingWon, isBowlingDone, getBowlingRecord } from "./bowling.js"; // 볼링장 세계(스테이지 9: 핀·공·쓰러짐 + ★3프레임·쉬기·클리어 — 스펙 6단계)
 import { resetIcecream, updateIcecream, drawIcecream, isMouthNear, eatBite, getBites, getConeNo, getMode, isAllEaten, isIcecreamWon, getIceRecord, TOTAL_BITES, TOTAL_CONES } from "./icecream.js"; // 아이스크림 그림·위치 판정·먹기·세트·완료 가져오기(스테이지 6)
+import { resetFeeding, updateFeeding, drawFeedingHud, drawFeedingArm, feedingStepDone, getFeedingInfo, setFeedingMic, isFeedingWon, isFeedingDone, getFeedingRecord, FEED_HOLD_SHOW_SEC } from "./feeding.js"; // ★떠먹여주기(스테이지 10, 마지막): 다섯 동작 상태 머신 + 표시줄 + ★판정 접수 통로(스펙 3~4단계)
 
 // ── 화면 요소들을 미리 찾아 변수에 담아두기 ──
 const mapScreen   = document.getElementById("map-screen");   // 스테이지 선택(카드 맵) 화면
@@ -63,6 +68,16 @@ const stage4Badge   = document.getElementById("stage4-badge");   // 4번 카드�
 const stage5Badge   = document.getElementById("stage5-badge");   // 5번 카드의 "✅ 완료!" 배지(엔딩(앨범) 단계에서 사용 예정)
 const stage6Badge   = document.getElementById("stage6-badge");   // 6번 카드의 "✅ 완료!" 배지(아이스크림을 다 먹으면 표시 예정 — 스펙 7단계)
 const stage7Badge   = document.getElementById("stage7-badge");   // 7번 카드의 "✅ 완료!" 배지(과일을 다 나누면 onFruitWin이 표시)
+const stage8Badge   = document.getElementById("stage8-badge");   // 8번 카드의 "✅ 완료!" 배지(깃발에 도착하면 표시 예정 — 스펙 6단계)
+const stage9Badge   = document.getElementById("stage9-badge");   // 9번 카드의 "✅ 완료!" 배지(볼링 3프레임을 마치면 표시 예정 — 스펙 6단계)
+const stage10Badge  = document.getElementById("stage10-badge");  // 10번 카드의 "✅ 완료!" 배지(다섯 술을 다 먹으면 — 스펙 7단계)
+const clearTip      = document.getElementById("clear-tip");      // 완료 카드 안의 임상 안내 상자(스테이지10 전용 — 스펙 "생략 금지")
+const micMeterBox   = document.getElementById("mic-meter");   // 마이크 소리 게이지 상자(스테이지9 — 스테이지별로 켜고 끔)
+const micValueEl    = document.getElementById("mic-value");   // 소리 크기 숫자(0~100) 표시 자리
+const micFillEl     = document.getElementById("mic-fill");    // 소리 크기만큼 채워지는 막대
+const micPeakEl     = document.getElementById("mic-peak");    // 최근 가장 컸던 소리 자리의 흰 눈금
+const micMsgEl      = document.getElementById("mic-msg");     // 마이크 상태·원본 값 안내 줄
+const micThrEl      = document.getElementById("mic-thr");     // 기침 "인정선" 금색 눈금(캘리브레이션 후 내 기준 위치에 표시)
 const lrMeterBox    = document.getElementById("lr-meter");    // 혀 좌우 값 상자(스테이지7 — 스테이지별로 켜고 끔)
 const lrBalanceEl   = document.getElementById("lr-balance");  // balance 숫자 표시 자리(+면 왼쪽, −면 오른쪽)
 const lrLeftEl      = document.getElementById("lr-left");     // 몸 기준 왼쪽 혀 점 수 표시 자리
@@ -70,6 +85,12 @@ const lrRightEl     = document.getElementById("lr-right");    // 몸 기준 오�
 const lrJawEl       = document.getElementById("lr-jaw");      // 입 벌림 값 표시 자리(왜 판정이 멈췄는지 눈에 보이게)
 const lrBaseEl      = document.getElementById("lr-basev");    // 연습에서 잰 "나의 가운데 기준" 표시 자리
 const lrStateEl     = document.getElementById("lr-state");    // "왼쪽 / 중앙 / 오른쪽" 상태 글자 자리
+const udMeterBox    = document.getElementById("ud-meter");    // 혀 위아래 값 상자(스테이지8 러너 — 스테이지별로 켜고 끔)
+const udStateEl     = document.getElementById("ud-state");    // 최종 판정(위/아래/중립) 표시 자리 — 게임이 실제로 쓰는 값
+const udConfEl      = document.getElementById("ud-conf");     // 모델 확신도(%) 표시 자리
+const udCropEl      = document.getElementById("ud-crop");     // 크롭 원본 크기(px) 표시 자리 — 작으면 "가까이 오세요" 안내 근거
+const udJawEl       = document.getElementById("ud-jaw");      // 입 벌림 값 표시 자리(참고용)
+const udMsgEl       = document.getElementById("ud-msg");      // 모델이 방금 말한 원문·준비 상태 표시 자리
 const canvas      = document.getElementById("game-canvas");  // 게임 도화지(캔버스)
 const ctx         = canvas.getContext("2d");                 // 캔버스에 그림 그리는 도구(2D 붓)
 const camRope     = document.getElementById("cam-rope");     // 웹캠 위 밧줄 그림판(줄다리기용)
@@ -148,6 +169,22 @@ const STAGES = [
     //   "입 안에서 혀끝을 입꼬리에 대기"로 안내해야 반대쪽이 비면서 값이 살아나요(실측: 왼 451 · 오 834 = −0.30).
     guide: "입을 <b>아~</b> 벌린 채<br>혀끝을 <b>왼쪽·오른쪽 입꼬리</b>에 대보세요", // 연습 안내
   },
+  { // 스테이지 8: 점프! 숙여! 러너(혀 위아래) — 혀를 위로 = 점프, 아래로 = 숙이기
+    title: "🏃 점프! 숙여! 러너",                                        // 표지 제목
+    desc: "혀를 <b>위로</b> 하면 폴짝! <b>아래로</b> 하면 쏙!<br>장애물을 넘어 깃발까지 달려가요!", // 표지 설명
+    guide: "입을 <b>아~</b> 벌리고<br>혀끝을 <b>입천장</b>에 콕 대보세요", // 연습 1부(위로) 안내 — 2부에서 "아래로"로 바뀜(★게임 중 문구와 같게 = 문구가 곧 인식률)
+  },
+  { // 스테이지 9: 기침 볼링(기침하기) — ★얼굴이 아니라 "소리(마이크)"로 판정하는 첫 게임
+    title: "🎳 기침 볼링",                                              // 표지 제목
+    desc: "<b>기침</b>을 콜록! 하면<br>볼링공이 굴러가 핀이 쾅 쓰러져요!", // 표지 설명
+    guide: "이제 <b>콜록!</b> 하고<br>시원하게 기침해 보세요",            // 연습 2단계(기침 재기) 안내 — 1단계(조용히 소음 재기) 문구는 beginPractice가 넣음
+  },
+  { // 스테이지 10(마지막): 떠먹여주기 — ★1~9에서 따로 익힌 동작을 "한 술을 안전하게 삼키는 순서"로 합치는 마무리
+    //   이 순서는 실제 연하재활 기법인 성문 위 삼킴법(supraglottic swallow)입니다(자세한 설명은 feeding.js 머리말)
+    title: "🥄 떠먹여주기",                                              // 표지 제목
+    desc: "한 술을 <b>안전하게</b> 삼키는 순서를<br>다섯 동작으로 따라 해봐요!", // 표지 설명
+    guide: "다섯 동작을 <b>순서대로</b><br>천천히 따라 해보세요",          // 연습 안내(정식 캘리브레이션은 스펙 8단계)
+  },
 ];
 let currentStage = 0;     // 지금 고른 스테이지 번호(0부터. 카드 순서와 같음)
 
@@ -211,6 +248,67 @@ const LR_WRONG_SEC = 1.3; // "다시 해볼까요?" 표시 시간(초) — 읽�
 // (2026-08-03 제거) [임시] 진단 표시 2종은 7단계 다듬기에서 걷어냈습니다 — ① 카메라 위 혀 색칠·중앙선·검사 영역
 //   그림(LR_DEBUG·drawLRDebug) ② 게임 화면 "값 재보기" 표(lrSeenMax·lrSeenMin·lrRecent·lrJitter).
 //   수치가 전부 확정됐고 사용자 테스트를 통과해 더 필요 없어요. 인식이 다시 이상해지면 위 import 주석의 진단법을 쓰세요.
+
+// ── 스테이지 8(점프! 숙여! 러너) 혀 위아래 판정 ──
+// 판정 자체는 js/updown.js(옛 3D판에서 검증된 tfjs 모델)가 맡고, 여기는 게임 쪽 상태만 둡니다.
+let udReady = false;      // 연습(워밍업: 위로 3번+아래로 3번)을 마쳤는가 — "바로 시작" 버튼을 열지 판단(저장돼서 다음에도 유지)
+let runnerHintT = 0;      // "앗! 반대예요~" 안내가 남아 있는 시간(초) — 틀린 방향 직후 잠깐 보여줌(스펙 4단계)
+// ── 스테이지9(기침 볼링) 화면 표시 상태 ──
+let coughPopT = 0;        // "콜록! ✓" 인정 표시가 남은 시간(초)
+let coughPopInfo = null;  // 그때 인정된 기침 정보(몇 번째·얼마나 컸는지)
+let rejectPopT = 0;       // "왜 안 세졌는지" 안내가 남은 시간(초) — 사용자 확정 2026-08-05
+let rejectPopKind = "";   // 그 이유 종류("long"=말소리 / "weak"=작음 / "short"=딸깍 / "rest"=쉬는 중)
+
+// ── 스테이지9(기침 볼링) 캘리브레이션(스펙 3단계) — 배경 소음 + 나의 기침 세기를 재서 판정 문턱을 개인화 ──
+// 지난 테스트의 "작게 기침하면 안 세짐"(고정 문턱 65의 한계)이 여기서 해결됩니다 — 문턱이 내 기침에 맞춰지니까요.
+let coughReady = false;   // 기침 연습(캘리브레이션)을 마쳤는가 — "바로 시작"을 열지 판단(저장돼서 다음에도 유지)
+let micNoise = 0;         // 연습에서 잰 배경 소음(0~100점. 조용한 방이면 0에 가까움 — 0도 정상 값)
+let micCoughMax = 0;      // 연습에서 잰 "나의 기침 세기"(인정된 기침들 중 가장 컸던 최고점)
+let micCalPhase = "wait"; // 연습 진행 단계: "wait"(안내 읽을 여유) → "noise"(소음 재기) → "cough"(기침 2번) → "done"
+let micCalTime = 0;       // 지금 단계에서 흐른 시간(초)
+let micNoiseBuf = [];     // 소음을 재는 동안 모은 소리 크기 표본들
+let micNoiseRetried = false; // 시끄러워서 소음을 한 번 다시 쟀는가 — ★기회는 한 번만(정말 시끄러운 방이면
+                          //   다음 값을 그대로 받아들여야 진행이 됩니다. 문턱이 그 위로 잡히니 괜찮아요 — 스펙 §2 "소음 적응")
+let coughPeaks = [];      // 연습에서 인정된 기침들의 최고점(개인 기준 계산용)
+let micPracNoteT = 0;     // 연습 중 칭찬·안내("왜 안 셌는지" 등)가 진행 문구를 덮고 있는 남은 시간(초)
+const COUGH_PRAC_REPS = 2;    // 연습 기침 횟수 — 사용자 확정 2026-08-06(스펙 "2~3회" 중 2회: 게임에서도 3~9번 기침해야 해서
+                              //   연습은 최소로 = 임상 안전(총 10회 이내, 스펙 §5). 진행 동그라미도 2개만 보여줌)
+const COUGH_THR_RATIO = 0.50; // 인정 문턱 = 내 기침 세기의 50% — 사용자 확정 2026-08-06("더 관대": 약한 기침도 웬만하면 인정.
+                              //   복어·미소의 60%보다 낮음 = 재활 격려 우선. 대신 배경 소음 위로는 항상 잡아 오인정을 막음)
+const MIC_WAIT_SEC = 2.0;     // 연습 첫머리, 안내문을 읽을 여유(초) — 미소 사진관의 "wait" 단계와 같은 방식
+                              //   (★"연습하고 시작" 버튼 누르는 소리·말소리가 소음 측정에 섞이지 않게 하는 역할도 해요)
+const MIC_NOISE_SEC = 2.0;    // 배경 소음을 재는 시간(초) — 다른 게임들의 "기준 재기 2초"와 같은 길이
+const COUGH_LV3_T = 0.70;     // "세게!!" 기준 = 내 범위(인정선~내 기침 세기)의 70% 지점 — 사용자 확정 2026-08-06
+                              //   ("연습 때만큼 시원하게 하면 대체로 세게" — 노력하면 닿는 위치. 5단계에서 스트라이크가 될 등급)
+const COUGH_LV2_T = 0.35;     // "보통!" 기준 = 세게 기준의 절반 지점(자동 계산 규칙 — 사용자 고지됨)
+let coughLvN = { soft: 0, mid: 0, hard: 0 }; // 이번 판 세기별 기침 횟수(살살/보통/세게) — 6단계 완료 카드·기록(s8)에서 쓸 예정
+
+let runUpCount = 0;       // 이번 판(게임)에서 "위"로 접수된 혀 운동 횟수(정답·오답 모두 — 실제 혀를 움직인 재활량, 스펙 §5)
+let runDownCount = 0;     // 이번 판(게임)에서 "아래"로 접수된 횟수(위/아래를 따로 쌓으면 상하 비대칭을 살펴볼 수 있음)
+let udArmed = false;      // ★ 판정 잠금(연습·게임이 같이 쓰지만 규칙이 다름 — 2026-08-05 사용자 피드백으로 게임만 완화):
+                          //   · 연습 = 1회 인정마다 잠그고 "입 벌린 채 가운데 0.5초"를 봐야 재무장(위→중립→위 왕복 연습이 목적)
+                          //   · 게임 = 오답 접수 때만 잠그고, 중립을 스치거나 장애물을 통과하면 기다림 없이 바로 풀림
+                          //     ("혀를 꼭 중간에 뒀다가 움직여야 해서 불편" — 가운데 확인 조건을 게임에서 뺌)
+let udPhase = "up";       // 연습(워밍업) 진행 부: "up"(위로 3번) → "down"(아래로 3번)
+let udUpDone = 0;         // 연습에서 "위로"가 인정된 횟수
+let udDownDone = 0;       // 연습에서 "아래로"가 인정된 횟수
+let udPracNotice = "";    // 연습 화면의 상태 안내가 지금 뭘 덮고 있나("load"=모델 준비 중 / "jaw"=입 다묾 / "far"=카메라 멂 / ""=없음)
+                          //   — 안내가 걷힐 때 진행 문구로 되돌리기 위한 기억(안 하면 옛 안내가 화면에 계속 남음)
+let udPracHoldT = 0;      // 연습에서 판정이 잠긴 채 혀가 위/아래에 머문 시간(초) — 1.5초 넘으면 "가운데로" 안내(검증 확정:
+                          //   안내 없이 "위로 N번 더!"만 보이면 혀를 계속 대고 있는 분이 왜 안 세지는지 알 수 없었음)
+let udPracFar = false;    // 카메라 거리 안내가 켜져 있는가 — ★이중 기준(들어올 때 128 미만/나갈 때 140 이상)으로
+                          //   경계 거리에서 문구가 프레임마다 깜빡이는 것을 방지(이 코드베이스의 다른 감지들과 같은 방식)
+const UD_PRAC_REPS = 3;   // 연습 반복 횟수(방향별) — 사용자 확정 2026-08-04(스펙 §2의 "각 2~3회" 중 3회, 다른 카드들과 통일)
+const UD_JAW_MIN = 0.55;  // ★ 입을 이만큼 벌려야 혀 위아래 판정을 받음(사용자 지적 2026-08-04: "입을 안 벌린 상태에서도
+                          //   판정이 되어 캐릭터가 움직인다" → 다문 입에서 나온 모델 출력은 전부 무시).
+                          //   스테이지6·7의 같은 안전장치(0.55, ★제거 금지)와 값 통일 — 필요하면 튜닝 가능
+// ★ 판정 조건(2026-08-04 "차분 판정 세트"에서 출발 → 2026-08-05 두 차례 완화로 지금 모습):
+//   updown.js의 7회 중 5표 다수결에 더해, "같은 방향 0.3초 유지"까지 통과해야 접수됩니다.
+//   "가운데 0.5초 연속" 조건(UD_NEUTRAL_SEC)은 게임·연습 모두에서 제거됨 — 사용자 피드백
+//   ("혀를 꼭 중간에 뒀다가 움직여야 해서 불편" / 연습 횟수가 안 세짐). 지금은 가운데를 스치기만 하면 잠금이 풀림.
+const UD_DIR_SEC = 0.3;     // 위/아래가 이만큼 이어져야 접수 — 깜빡 스친 방향 판정은 접수 안 됨
+let udDirT = 0;           // 같은 방향(위/아래)이 이어진 시간(초)
+let udDirLast = 0;        // 지금 이어지고 있는 방향(+1 위 / −1 아래 / 0 = 없음)
 
 // ── 스테이지 2(줄다리기) 캘리브레이션 값 ──
 const PRESS_DETECT  = 0.08; // 입 다물기 세기가 이 이상이면 "힘주는 중"으로 봄(가만히 0.01과 구분)
@@ -369,6 +467,12 @@ function saveBaseline() {
   } else if (currentStage === 6) {                 // 과일 분류(혀 좌우)
     data.lrBase = lrBase;                          // 나의 "가운데" 기준값(음수일 수 있음)
     data.lrReady = lrReady;                        // 기준을 재 뒀는가(기준값이 0일 수도 있어 따로 저장)
+  } else if (currentStage === 7) {                 // 점프! 숙여! 러너(혀 위아래)
+    data.udReady = udReady;                        // 워밍업을 마쳤는가(모델 판정이라 재는 기준값이 없음 — 아이스크림과 같은 참/거짓)
+  } else if (currentStage === 8) {                 // 기침 볼링(기침하기)
+    data.micNoise = micNoise;                      // 연습에서 잰 배경 소음(0~100점)
+    data.micCoughMax = micCoughMax;                // 나의 기침 세기(연습 중 가장 컸던 최고점)
+    data.coughReady = coughReady;                  // 캘리브레이션을 마쳤는가(참/거짓)
   }
   writeStore(BASELINE_KEY, data);                  // 브라우저에 적어 두기
 }
@@ -391,17 +495,56 @@ function loadBaseline() {
   tongueReady = data.tongueReady === true;         // 스테이지6은 참/거짓 값이라 숫자 검사 대신 이렇게
   lrBase      = safeSigned(data.lrBase);           // 스테이지7 과일 분류(음수도 정상인 값이라 safeSigned로 읽음)
   lrReady     = data.lrReady === true;             // 기준을 재 뒀는가(참/거짓)
+  udReady     = data.udReady === true;             // 스테이지8 러너: 워밍업을 마쳤는가(참/거짓)
+  micNoise    = safeNum(data.micNoise);            // 스테이지9 기침 볼링: 배경 소음(조용한 방이면 0 — 0도 정상 값)
+  micCoughMax = safeNum(data.micCoughMax);         // 나의 기침 세기(연습에서 잰 최고점)
+  coughReady  = data.coughReady === true;          // 캘리브레이션을 마쳤는가(참/거짓)
 
   // 복어 로켓은 "평소 값 + 변화량"이 한 벌로 움직여요 — 하나라도 빠져 있으면 전부 안 잰 것으로 되돌림
   // (반쪽짜리 기준으로 게임하면 평소 얼굴인데도 "부풀리는 중"으로 잡히는 등 판정이 엉뚱해집니다)
   if (baseCheek <= 0 || puffDeltaCk <= 0 || puffDeltaPk <= 0) {
     baseCheek = 0; basePucker = 0; puffDeltaCk = 0; puffDeltaPk = 0;
   }
+  // 기침 볼링도 "마침 표시 + 기침 세기"가 한 벌 — 세기 없이 표시만 남아 있으면 안 잰 것으로 되돌림(복어와 같은 안전장치)
+  if (micCoughMax <= 0) coughReady = false;        // 기침 세기 0으로는 인정선을 잡을 수 없어요
+  if (coughReady) applyCoughCalib();               // ★ 잰 값으로 기침 판정 문턱을 "내 기준"으로 + 금색 눈금(인정선) 위치 잡기
 
   if (bigThr > 0) {                                // 계단의 금색 눈금(2칸 기준선) 위치도 되돌려 놓기
     jawThr2.style.left = Math.min(bigThr * 100, 98) + "%"; // 보이고 안 보이고는 applyMeters가 스테이지에 맞게 정함
   }
   // (나머지 판정선 눈금 — 줄다리기·하트·미소 — 은 게임 시작 때(startRun) 매번 다시 계산해서 표시하므로 여기선 할 일 없음)
+}
+
+// ── ★ [스테이지9 3단계] 연습에서 잰 값(배경 소음·나의 기침 세기)으로 기침 판정 문턱을 "내 기준"으로 바꾸기 ──
+// 판정 흐름 자체("짧게 터진 소리만 인정" — mic.js)는 그대로 두고, "얼마나 커야 하나"의 세 문턱만 개인 값으로 바꿉니다.
+// 연습 완료 때(onMicPractice 쪽)와, 저장된 값을 불러올 때(loadBaseline) 두 곳에서 부릅니다.
+function applyCoughCalib() {
+  if (!(coughReady && micCoughMax > 0)) return;   // 잰 값이 없으면 기본값 그대로(안전)
+  // 인정선 = 내 기침 세기의 50%(사용자 확정 "더 관대"). 단 배경 소음 +12보다는 위로(부스럭 소리가 안 세지게), 최소 20은 넘게
+  let peakMin = Math.max(micNoise + 12, micCoughMax * COUGH_THR_RATIO, 20);
+  if (peakMin > micCoughMax - 5) {                // 인정선이 내 기침 세기에 너무 붙었다면(기침이 배경 소음보다 살짝만 큰 환경)
+    peakMin = Math.max(micCoughMax - 5, 20);      //   내 기침이 항상 통과하게 인정선을 그 아래로 내림(실패 없음 원칙 — 인식이 우선)
+  }
+  const onset = Math.max(micNoise + 8, peakMin - 10, 18); // "폭발 시작" 문턱 — 인정선보다 조금 아래(작게 시작한 기침도 지켜보게)
+  const end   = Math.max(micNoise + 4, onset - 10, 14);   // "폭발 끝" 문턱 — 시작보다 아래(들어올 때·나갈 때 이중 문턱 = 떨림 방지)
+  setCoughThresholds({                            // mic.js의 판정 문턱 세 개를 내 값으로 교체
+    onset: Math.round(onset),                     // 폭발 시작
+    end: Math.round(end),                         // 폭발 끝
+    peakMin: Math.round(peakMin),                 // 기침 인정선
+  });
+  micThrEl.style.left = Math.min(Math.round(peakMin), 98) + "%"; // 값 상자 막대의 금색 눈금도 내 인정선 위치로(보임/숨김은 applyMeters가 정함)
+}
+
+// ── ★ [스테이지9 4단계] 기침 세기 등급 매기기(1=살살 / 2=보통 / 3=세게) ──
+// 내 범위 = 인정선(캘리브레이션으로 잡힌 내 기준)부터 "나의 기침 세기"(연습 최고점)까지.
+// 그 범위의 35% 미만 = 살살, 35~70% = 보통, 70% 이상 = 세게(사용자 확정 2026-08-06 — 5단계에서 스트라이크가 될 등급).
+function coughLevel(peak) {
+  const floor = getMicInfo().peakMin;             // 인정선(개인화된 값 — 여기 못 미치는 소리는 애초에 인정이 안 됨)
+  const range = Math.max(1, micCoughMax - floor); // 내 범위 폭(0으로 나누지 않게 최소 1)
+  const t = Math.max(0, Math.min(1, (peak - floor) / range)); // 범위 안 위치(0~1. 연습 때보다 세게 하면 1로 침)
+  if (t >= COUGH_LV3_T) return 3;                 // 세게!!
+  if (t >= COUGH_LV2_T) return 2;                 // 보통!
+  return 1;                                       // 살살
 }
 
 // ── 이번 판 기록을 지금까지의 누적에 더하고, 더해진 누적값을 돌려주기 ──
@@ -476,21 +619,40 @@ function hasBaseline() {
   if (currentStage === 3) return puffDeltaCk > 0; // 복어 로켓: 연습에서 잰 "내 부풀림 변화량"이 있으면 바로 시작 가능
   if (currentStage === 4) return smileMax > 0;    // 미소 사진관: 연습에서 잰 "나의 활짝 미소" 기준값이 있으면 바로 시작 가능
   if (currentStage === 5) return tongueReady;     // 아이스크림 핥기: 기준값 대신 "연습을 마쳤는가"로 판단(고정 기준을 쓰는 게임이라서)
-  return lrReady;                                 // 과일 분류: "나의 가운데"를 재 뒀는가 (기준값이 0일 수도 있어서 숫자 대신 이 표시로 판단)
+  if (currentStage === 6) return lrReady;         // 과일 분류: "나의 가운데"를 재 뒀는가 (기준값이 0일 수도 있어서 숫자 대신 이 표시로 판단)
+  if (currentStage === 7) return udReady;         // 점프! 숙여! 러너: 연습(워밍업)을 마쳤는가 (★번호를 꼭 적어 둠 — else로 두면 스테이지가 늘 때 엉뚱하게 걸림)
+  if (currentStage === 8) return coughReady;      // 기침 볼링: 기침 캘리브레이션(소음+기침 세기)을 마쳤는가(스펙 3단계 정식 연결 — [임시] "늘 열어 둠" 제거, 2026-08-06)
+  if (currentStage === 9) return true;            // 떠먹여주기: 연습(캘리브레이션)이 없는 스테이지라 늘 바로 시작할 수 있음
+                                                  //   (미리 잴 게 없는 이유는 openCover의 설명 참고 — 사용자 확정 2026-08-07)
+  return true;                                    // (여기 올 스테이지는 아직 없음 — 새 스테이지를 만들면 위에 번호 분기를 꼭 추가할 것)
 }
 
 // ── 표지 화면 열기 (idx = 스테이지 번호) ──
 function openCover(idx) {
   currentStage = idx;                             // 지금부터 이 스테이지로 진행
+  if (idx === 7) loadUDModel();                   // 러너(스테이지8)는 혀 모델(약 9MB)을 표지 읽는 동안 미리 내려받기 시작(두 번 불러도 안전)
   coverTitle.textContent = STAGES[idx].title;     // 표지 제목을 스테이지에 맞게
   coverDesc.innerHTML = STAGES[idx].desc;         // 표지 설명도(굵은 글씨가 있어서 innerHTML)
   mapScreen.hidden = true;                        // 카드 맵 숨기기
   coverScreen.hidden = false;                     // 표지 보이기
   screen = "cover";                               // 상태 갱신
   coverStartBtn.disabled = !hasBaseline();        // 기준값을 아직 안 쟀으면 "바로 시작" 잠금
-  coverNote.textContent = hasBaseline()           // 상황에 맞는 안내 문구
-    ? "기준을 이미 쟀어요 — 바로 시작할 수 있어요"
-    : '처음에는 "연습하고 시작"으로 내 기준을 재요';
+  // ★떠먹여주기(마지막)는 연습(캘리브레이션) 화면이 없는 스테이지입니다 — 사용자 확정 2026-08-07(스펙 8단계 생략):
+  //   다섯 동작 중 입 벌리기·다물기는 검증된 고정 문턱이고, 숨 참기는 판정이 없고,
+  //   턱 당기기는 게임 중 "한 술마다" 스스로 기준을 다시 잡습니다. 미리 잴 게 없어요.
+  //   유일하게 개인화가 필요한 기침은 카드9에서 잰 값을 빌려 씁니다(startRun의 applyCoughCalib).
+  //   그래서 "연습하고 시작" 버튼을 감추고(같은 동작을 하는 버튼이 두 개면 헷갈려요) 안내도 이 스테이지에 맞게 바꿉니다
+  const isFeed = idx === 9;                       // 떠먹여주기인가
+  coverPracticeBtn.hidden = isFeed;               // 연습 버튼 감추기(다른 스테이지에서는 다시 보이게)
+  if (isFeed) {
+    coverNote.textContent = coughReady            // 카드9에서 기침 기준을 재 뒀는가로 안내가 갈립니다
+      ? "다섯 동작을 순서대로 천천히 따라 하면 돼요"
+      : "⚠ 먼저 9번 「기침 볼링」에서 연습을 한 번 해주세요 — 마지막 기침 동작이 훨씬 잘 인식돼요";
+  } else {
+    coverNote.textContent = hasBaseline()         // 상황에 맞는 안내 문구
+      ? "기준을 이미 쟀어요 — 바로 시작할 수 있어요"
+      : '처음에는 "연습하고 시작"으로 내 기준을 재요';
+  }
 }
 
 // ── 스테이지에 맞는 게이지만 보여주기 (계단 = 입 벌림 / 줄다리기 = 입 다물기 / 뽀뽀 하트 = 입술 오므림) ──
@@ -503,6 +665,9 @@ function applyMeters() {
   puffMeterBox.hidden = currentStage !== 3;       // 볼 부풀리기 값 상자는 복어 로켓에서만
   smileMeterBox.hidden = currentStage !== 4;      // 미소 게이지는 미소 사진관에서만
   lrMeterBox.hidden = currentStage !== 6;         // 혀 좌우 값 상자는 과일 분류에서만
+  udMeterBox.hidden = currentStage !== 7;         // 혀 위아래 값 상자는 러너에서만
+  micMeterBox.hidden = currentStage !== 8;        // 마이크 소리 게이지는 기침 볼링에서만
+  micThrEl.hidden = !(currentStage === 8 && coughReady); // 금색 눈금(기침 인정선)은 기침 볼링에서 캘리브레이션을 마쳤을 때만(계단의 금색 눈금과 같은 방식)
   jawThr2.hidden = !(currentStage === 0 && bigThr > 0); // 금색 눈금(2칸 기준선)은 계단에서 기준을 이미 쟀을 때만
   // ↑ 저장된 기준값을 불러온 뒤에도 눈금이 제자리에 나오게, 그리고 아이스크림 핥기 연습 화면의 입 벌림 게이지에
   //   계단의 금색 눈금이 따라 나오지 않게 여기서 한 번에 정합니다
@@ -527,11 +692,22 @@ async function ensureCamera() {
   cameraOn = true;                                // 켜짐 표시
 }
 
+// ── ★ 마이크가 안 켜져 있으면 켬 (기침 볼링에서만 — 다른 게임은 소리를 안 씁니다) ──
+// 사용자 확정 2026-08-05: "표지 버튼을 누를 때 카메라 다음에 바로" 요청 → 권한 팝업이 연달아 두 번 뜹니다.
+// 실패해도 게임에는 들어갑니다(실패 없음 원칙) — 왜 반응이 없는지는 게임 화면이 크게 안내해요.
+async function ensureMic() {
+  if (currentStage !== 8 && currentStage !== 9) return; // 소리를 쓰는 건 기침 볼링과 떠먹여주기(마지막 동작이 기침)뿐
+  if (getMicInfo().ready) return;                 // 이미 켜져 있으면 할 일 없음
+  coverNote.textContent = "마이크를 켜는 중… 「허용」을 눌러 주세요"; // 팝업이 한 번 더 뜬다는 안내
+  await startMic();                               // 마이크 권한 + 소리 준비(안 되면 예외 대신 상태로 알려 줌)
+}
+
 // 좌우 분할 화면으로 전환하고 게임 루프 시작 (스테이지3은 분할 없이 카메라 전체 화면)
 function showSplit() {
   coverScreen.hidden = true;                      // 표지 숨기기
-  split.classList.toggle("cam-full", currentStage === 2 || currentStage === 5); // 뽀뽀 하트·아이스크림 핥기는 카메라 전체 화면 모드(각 스펙 §1 — 분할 없음)
-  camBackBtn.hidden = currentStage !== 2 && currentStage !== 4 && currentStage !== 5 && currentStage !== 6; // 뽀뽀 하트·미소 사진관·아이스크림 핥기·과일 분류에서는 게임 도중에도 나갈 수 있게 돌아가기 버튼
+  split.classList.toggle("cam-full", currentStage === 2 || currentStage === 5 || currentStage === 9); // 뽀뽀 하트·아이스크림 핥기·떠먹여주기는 카메라 전체 화면 모드(각 스펙 §1 — 분할 없음)
+  split.classList.toggle("feed10", currentStage === 9); // ★떠먹여주기는 화면 아래에 5단계 표시줄이 깔려서, 얼굴 상태 알약을 그 위로 올려야 함(style.css 참고)
+  camBackBtn.hidden = currentStage !== 2 && currentStage !== 4 && currentStage !== 5 && currentStage !== 6 && currentStage !== 7 && currentStage !== 8 && currentStage !== 9; // 뽀뽀 하트·미소 사진관·아이스크림 핥기·과일 분류·러너·기침 볼링·떠먹여주기에서는 게임 도중에도 나갈 수 있게 돌아가기 버튼
   split.hidden = false;                           // 분할 화면 보이기
   resizeCanvas();                                 // 캔버스 크기 맞추기(보이기 전엔 크기가 0이라 꼭 여기서. 모드 전환 뒤에!)
   if (!loopStarted) {                             // 루프는 딱 한 번만 시작
@@ -588,11 +764,36 @@ function beginPractice() {
     tongueScan = null;                            // 지난 검사 결과 지우기
     lastScanTime = -1;                            // 검사 시각 기억도 초기화
     lrSmoothBuf = [];                             // 부드럽게 하려고 쌓아둔 값도 비우기
+  } else if (currentStage === 7) {                // 점프! 숙여! 러너(혀 위아래)라면
+    udReady = false;                              // 위·아래를 다 채웠을 때만 다시 열림(중간 이탈 시 "바로 시작" 잠김 유지)
+    udPhase = "up";                               // 연습 1부 = "위로"부터
+    udUpDone = 0;                                 // 위로 인정 횟수 0부터
+    udDownDone = 0;                               // 아래로 인정 횟수 0부터
+    udArmed = true;                               // ★ 연습도 잠금 없이 시작(2026-08-05 완화 — 첫 번부터 바로 세짐. 잠금은 1회 인정 뒤에만)
+    udPracNotice = "";                            // 상태 안내 기억도 처음으로
+    udPracHoldT = 0;                              // "계속 대고 있음" 시간도 처음으로
+    udPracFar = false;                            // 카메라 거리 안내 상태도 처음으로
+    udDirT = 0; udDirLast = 0;                    // 지속 시간(방향 0.3초 조건)도 처음부터
+    resetUD();                                    // 판정 다수결 기억 비우기(지난 판정이 이어지지 않게)
+  } else if (currentStage === 8) {                // 기침 볼링(기침하기)이라면 — 연습 = 캘리브레이션(스펙 3단계)
+    coughReady = false;                           // 끝까지 마쳤을 때만 다시 열림(중간 이탈 시 "바로 시작" 잠김 유지)
+    micCalPhase = "wait";                         // 연습은 "안내 읽을 여유"부터(미소 사진관과 같은 방식)
+    micCalTime = 0;                               // 단계 시간 0부터
+    micNoiseBuf = [];                             // 소음 표본 비우기
+    micNoiseRetried = false;                      // "한 번 다시 재기" 기회도 새로
+    micNoise = 0; micCoughMax = 0;                // 잰 값들 새로 잼(재연습 = 기준 다시 재기)
+    coughPeaks = [];                              // 연습 기침 기록도 비움
+    micPracNoteT = 0;                             // 칭찬·안내 남은 시간도 0부터
+    setCoughThresholds(null);                     // 판정 문턱은 일단 기본값으로(소음을 재면 연습용 관대 문턱 → 끝나면 내 기준으로 바뀜)
+    resetMic();                                   // 지난 소리 기록·기침 횟수 지우기(값 상자의 "기침 N번"이 0부터 시작하게)
+    resetBowling();                               // ★ 볼링 세계도 처음으로 — 축하 중에 나갔다 재입장하면 연습 카드 뒤에
+                                                  //   지난 판의 "🎉 클리어!"·"준비되면 콜록!" 문구가 남아 보였음(검증 확정)
   }
   practiceDotsBox.hidden = currentStage === 6;    // 과일 분류만 동그라미를 안 씀 — "3회 반복"이 아니라 "2초 유지"로 재거든요
   practiceDots.forEach((d) => {                   // 동그라미 3개를
     d.textContent = "○";                          // 빈 동그라미로 되돌리고
     d.classList.remove("done");                   // 연두색 표시도 제거
+    d.hidden = false;                             // 숨겼던 동그라미도 되살림(기침 볼링은 2개만 쓰느라 하나를 숨기거든요)
   });
   practiceMsg.textContent = "천천히, 본인 속도로 하시면 돼요"; // 안내 문구 초기화
   if (currentStage === 3) {                       // 복어 로켓은 연습 첫머리가 "평소 기준 재기"라 안내를 그에 맞게 바꿈
@@ -608,6 +809,16 @@ function beginPractice() {
     //   입 안에 둔 채로 재야 게임 중 자세와 같아져서 기준이 안정돼요.
     practiceGuide.innerHTML = "입을 <b>아~</b> 벌린 채<br>혀끝을 <b>입 한가운데</b>에 두세요"; // 무엇을 하면 되는지
     practiceMsg.textContent = "나의 '가운데'를 재는 중이에요…";                     // 진행 상황 문구(재기 시작하면 카운트다운으로 바뀜)
+  }
+  if (currentStage === 7) {                       // 러너는 연습이 "위로 3번 → 아래로 3번" 두 부라 진행 문구를 그에 맞게
+    practiceMsg.textContent = "혀를 위로 " + UD_PRAC_REPS + "번 — 천천히, 본인 속도로"; // 1부(위로) 진행 안내(안내 문구는 STAGES의 guide)
+  }
+  if (currentStage === 8) {                       // 기침 볼링은 연습 첫머리가 "조용히 배경 소음 재기"라 안내를 그에 맞게 바꿈
+    practiceGuide.innerHTML = "먼저, <b>조용히</b><br>잠깐 기다려 주세요"; // 소음 재는 동안의 안내(끝나면 기침 문구로 바뀜)
+    practiceMsg.textContent = "천천히 읽고, 조용히 계시면 돼요";          // 여유 시간 문구(재기 시작하면 카운트다운으로 바뀜)
+    for (let i = 0; i < practiceDots.length; i++) { // 동그라미 3개 중
+      practiceDots[i].hidden = i >= COUGH_PRAC_REPS; // 기침 횟수(2개)만큼만 보여줌(사용자 확정 — 임상 안전으로 연습은 2회)
+    }
   }
   gameStartBtn.disabled = true;                   // 게임 시작 버튼 다시 잠금
   practicePanel.hidden = false;                   // 연습 카드 보이기
@@ -656,6 +867,38 @@ function startRun() {
     lrPopTime = 99;                               // 표시 시간도 "지나간 지 오래"로(지난 판의 표시가 새 판 첫 화면에 남지 않게)
     lrPopKind = "ok";                             // 표시 종류도 처음 값으로
     resetFruit();                                 // ★ 과일 10개(사과 5·포도 5 섞기)·좌우 더미·연출 처음 상태로(스펙 5단계)
+  } else if (currentStage === 7) {                // 점프! 숙여! 러너(스테이지8)라면
+    resetUD();                                    // 지난 판의 혀 판정 다수결 기억 비우기
+    resetRunner();                                // 달리기(위치·멈춤 자리·장애물 순서 섞기·폭죽) 처음부터(스펙 6단계)
+    runnerHintT = 0;                              // "앗! 반대예요~" 안내도 지우고 시작(지난 판 것이 남지 않게)
+    runUpCount = 0;                               // 위로 접수된 횟수 0부터(이번 판 기록)
+    runDownCount = 0;                             // 아래로 접수된 횟수 0부터
+    udArmed = true;                               // ★ 게임은 잠금 없이 시작(2026-08-05 완화 — 잠금은 오답 직후에만 쓰고, 중립을 스치면 바로 풀림)
+    udDirT = 0; udDirLast = 0;                    // 지속 시간(방향 0.3초 조건)도 처음부터
+  } else if (currentStage === 8) {                // 기침 볼링(스테이지9)이라면
+    resetMic();                                   // 지난 판의 소리 기록·기침 판정 상태 지우기(새 판은 0부터)
+    coughPopT = 0;                                // "콜록! ✓" 표시도 지우고 시작
+    coughPopInfo = null;                          // 그 정보도 비움
+    rejectPopT = 0;                               // 안내 표시도 지움(지난 판 것이 남지 않게)
+    rejectPopKind = "";                           // 이유 종류도 초기화
+    coughLvN = { soft: 0, mid: 0, hard: 0 };      // 세기별 횟수(살살/보통/세게)도 0부터(스펙 4단계)
+    resetBowling();                               // ★ 핀 10개 새로 세우고 공·예약·문구도 처음으로(스펙 5단계)
+  } else if (currentStage === 9) {                // 떠먹여주기(스테이지10, 마지막)라면 (★ 번호를 꼭 적어 둠)
+    resetFeeding();                               // 다섯 동작·다섯 술을 처음(1술 1동작)부터 다시(스펙 1단계 상태 머신)
+    resetMic();                                   // 지난 판의 소리 기록·기침 판정 상태 지우기(마지막 동작이 기침이라 필요 — 스펙 3단계)
+    applyCoughCalib();                            // ★기침 볼링에서 잰 개인 문턱을 다시 적용
+                                                  //   (기침 볼링 연습을 중간에 그만두면 문턱이 기본값 65로 되돌아가 있는데,
+                                                  //    그 상태로 오면 작게 하는 기침이 안 세져 다섯째 동작에서 멈춥니다 — 검증 확정.
+                                                  //    아직 안 쟀으면 applyCoughCalib이 알아서 아무것도 안 합니다.
+                                                  //    스펙 8단계에서 이 게임 전용 캘리브레이션을 만들면 그걸로 바꿉니다)
+    feedPitchSum = 0; feedPitchCnt = 0;           // 턱 당기기 기준(고개 각도)도 새로 재기
+    feedNoseSum = 0; feedNoseCnt = 0;             // 코끝 높이 기준도 새로
+    feedBasePitch = null; feedBaseNose = null;    // 확정된 기준도 지우고
+    feedUsePitch = false;                         // 판정 방식도 다시 정하게
+    feedHoldT = 0;                                // "숨 참기" 유지 시간도 0부터
+    feedLastStep = -1;                            // 동작이 바뀌는 순간을 처음부터 다시 보게
+    feedPendingCough = false;                     // 맡아 둔 기침도 비우고 시작
+    feedFaceH = 0;                                // 얼굴 높이도 새로 재게(지난 판의 앉은 거리가 남지 않게)
   } else if (currentStage === 4) {                // 미소 사진관(스테이지5)이라면 (★ else로 두면 스테이지가 늘 때 엉뚱하게 걸림 — 번호를 꼭 적어 둠)
     smileThrGame = Math.max(smileMax * SMILE_THR_RATIO, smileBase + 0.10); // 찰칵 판정선 = 활짝 미소의 60%. 단 평소 표정보다 최소 +0.10은 되게(평소 얼굴만으로 찍히지 않게 — 스테이지1 bigThr와 같은 안전장치)
     smileThr.style.left = Math.min(smileThrGame * 100, 98) + "%"; // 게이지 위 눈금을 내 판정선 위치로 이동
@@ -671,6 +914,7 @@ function startRun() {
     gamePeakSmile = 0;                            // 가장 큰 미소 기록도 0부터
     resetSmile();                                 // 사진관 연출(플래시·찰칵 문구·사진·사진사 안내) 처음 상태로
   }
+  clearTip.hidden = true;                         // 완료 카드의 임상 안내 상자는 기본으로 숨김(떠먹여주기에서만 onFeedingWin이 켬)
   applyMeters();                                  // 이 스테이지에 맞는 게이지만 표시
   if (currentStage === 5) jawMeterBox.hidden = true; // ★ 아이스크림 핥기 게임 중엔 입 벌림 게이지 숨김 — 전체 화면이라 위 글자와 겹침(뽀뽀 하트와 같은 이유). 게이지는 연습 화면에서만
   if (currentStage === 2) puckerMeterBox.hidden = true; // ★ 뽀뽀 하트 게임 중엔 게이지 숨김 — 전체 화면이라 위 HUD 글자와 정통으로 겹침(검증 확정, 사용자 선택). 오므림 피드백은 커서 색(금색)이 담당, 게이지는 연습 화면에서만
@@ -682,7 +926,13 @@ function startRun() {
 coverPracticeBtn.addEventListener("click", async () => {
   try {
     await ensureCamera();                         // 카메라 준비(이미 켜져 있으면 즉시 통과)
-    beginPractice();                              // 연습 카드 준비(모든 스테이지 공통 — 과일 분류의 [임시] 우회도 제거됨)
+    await ensureMic();                            // 기침 볼링이면 마이크도 준비(다른 게임에서는 그냥 통과)
+    if (currentStage === 9) {                     // 떠먹여주기는 연습 화면이 없는 스테이지(위 openCover 설명 참고)
+      practicePanel.hidden = true;                //   연습 카드는 띄우지 않고
+      startRun();                                 //   바로 게임으로 — 표지에서 이 버튼을 감춰 뒀지만 안전하게 한 번 더 막아 둡니다
+    } else {
+      beginPractice();                            // 연습 카드 준비(스테이지 1~9 공통 — 기침 캘리브레이션도 정식 연결됨, 2026-08-06)
+    }
     showSplit();                                  // 분할 화면으로 전환
   } catch (e) {
     console.error(e);                             // 실패 원인 콘솔에 남기기
@@ -694,6 +944,7 @@ coverPracticeBtn.addEventListener("click", async () => {
 coverStartBtn.addEventListener("click", async () => {
   try {
     await ensureCamera();                         // 카메라 준비
+    await ensureMic();                            // 기침 볼링이면 마이크도 준비(다른 게임에서는 그냥 통과)
     practicePanel.hidden = true;                  // 연습 카드는 건너뜀
     startRun();                                   // 바로 게임 시작
     showSplit();                                  // 분할 화면으로 전환
@@ -713,6 +964,11 @@ function resizeCanvas() {
   canvas.height = canvas.clientHeight;            // 실제 그림 세로 = 화면에 보이는 세로
   camRope.width  = camRope.clientWidth;           // 웹캠 위 밧줄 그림판도 같은 방식으로 맞춤
   camRope.height = camRope.clientHeight;          // (안 맞추면 그림이 흐릿하거나 어긋남)
+  if (currentStage === 9) {                       // ★떠먹여주기: 5단계 표시줄의 높이를 CSS에 알려 줌
+    // feeding.js의 barH와 같은 식이어야 합니다 — 이 값을 보고 얼굴 상태 알약이 표시줄 위로 비켜서요
+    const barH = Math.max(100, canvas.height * 0.17);
+    split.style.setProperty("--feed-bar-h", barH + "px"); // 창 크기가 바뀔 때마다 다시 알려 줌
+  }
 }
 window.addEventListener("resize", resizeCanvas);  // 창 크기가 바뀌면 다시 맞춤
 
@@ -734,6 +990,11 @@ function loop(now) {
   updateSmileMeter();                             // ③-5 미소 게이지 갱신(스테이지5용)
   updateTongueScan();                             // ③-6 입 안 색을 보고 혀 찾기(스테이지6·7 공용 — 연습·게임 둘 다. 아래 판정들보다 먼저 해둠)
   updateLRMeter();                                // ③-7 혀 좌우 값 상자 갱신(스테이지7용 — 위 검사 결과를 그대로 씀)
+  if (currentStage === 7 && (screen === "game" || screen === "practice")) { // ③-8 혀 위아래 모델 추론(스테이지8 러너 — 연습·게임에서만, 다른 화면에선 낭비)
+    updateUDScan(webcamEl, face.lm);              //     웹캠 그림의 입 주변을 모델에게 물어봄(얼굴이 없으면 face.lm이 null이라 안전)
+  }
+  updateUDMeter();                                // ③-9 혀 위아래 값 상자 갱신(스테이지8용 — 위 추론 결과를 그대로 씀)
+  updateMicMeter(dtClock);                        // ③-10 마이크 소리 크기 재기 + 값 상자 갱신(스테이지9용 — "가장 컸던 소리"는 실제 시간으로 붙잡아 둠)
   updateMouthCount();                             // ④ 벌렸다 다물면 1회 카운트 → 계단 오르기(스테이지1)
   updatePressPractice();                          // ④-2 줄다리기 연습(꽉 다물기) 판정(스테이지2)
   updatePuckerPractice();                         // ④-3 뽀뽀 하트 연습(오므리기) 판정(스테이지3)
@@ -741,6 +1002,9 @@ function loop(now) {
   updateSmilePractice(dtClock);                   // ④-5 미소 사진관 연습(기준 재기+활짝 웃기) 판정(스테이지5 — 기준 재기 2초는 실제 시간으로)
   updateTonguePractice();                         // ④-6 아이스크림 핥기 연습(혀 내밀기) 판정(스테이지6)
   updateLRPractice(dtClock);                      // ④-7 과일 분류 연습(가운데 기준 2초 재기) 판정(스테이지7 — 2초는 실제 시간으로)
+  updateUDPractice(dtClock);                      // ④-8 러너 연습(워밍업: 위로 3번 → 아래로 3번) 판정(스테이지8 — "대고 있음" 시간은 실제 시간으로)
+  updateMicPractice(dtClock);                     // ④-9 기침 볼링 연습(캘리브레이션: 소음 재기 → 콜록 2번) 판정(스테이지9 — 단계 시간은 실제 시간으로.
+                                                  //   ★③-10 소리 재기 뒤·아래 ⑤ 게임 표시 앞이어야 함 — 판정 결과를 여기가 먼저 가져갑니다)
   if (currentStage === 0) {                       // ⑤ 지금 스테이지의 세계 움직임 갱신 — 계단이라면
     updateStairs(dt);                             //    계단 세계 움직이기
   } else if (currentStage === 1) {                //    또는 줄다리기라면
@@ -768,10 +1032,229 @@ function loop(now) {
     updateLRJudge(dt);                            //    좌우 판정 + 중앙 복귀 디바운스(스펙 4단계 — 결과 표시 시간도 여기서 흐름)
     updateFruit(dtClock);                         //    과일 줄·밀려나기·폭죽 움직이기("실제 시간"으로 — 축하 3초가 느린 컴퓨터에서도 정확하게. 완료 카드 뒤에서도 폭죽이 계속 움직이게 화면 구분 없이)
     if (screen === "game" && isFruitWon()) onFruitWin(); // 축하(폭죽 3초)가 끝났으면 완료 카드 열기(스펙 6단계)
+  } else if (currentStage === 7) {                //    또는 점프! 숙여! 러너(스테이지8)라면 (★ 번호를 꼭 적어 둠)
+    if (screen === "game" || screen === "clear") { //    완료 카드 뒤에서도 골인 폭죽이 계속 움직이게 clear에서도 갱신
+      updateRunner(dt, canvas.height, dtClock);   //    달리기·통과 동작·갸우뚱·골인 폭죽 시간 진행(축하 시계는 "실제 시간"으로)
+    }
+    if (screen === "game") {                      //    혀 판정은 게임 화면에서만
+      const rsRun = getRunnerState();             //    지금 달리기 상태 읽기
+      const d = udDir();                          //    혀 판정(+1 위 / 0 중립 / −1 아래 — 확신 0.4 + 7회 중 5표를 통과한 값)
+      const jawOk = (face.blend.jawOpen || 0) >= UD_JAW_MIN; // ★ 입을 충분히 벌렸는가 — 다문 채 나온 판정은 안 받음(오작동 방지)
+      // ★ 판정 조건(2026-08-05 사용자 피드백으로 완화): "같은 방향 0.3초 유지"면 접수 — "가운데를 0.5초
+      //   거쳐야만 다음 판정" 조건은 뺐습니다("혀를 꼭 중간에 뒀다가 움직여야 해서 불편"). 다만 오답 직후에만
+      //   잠깐 잠가서(udArmed), 틀린 방향을 계속 대고 있어도 갸우뚱이 0.9초마다 무한 반복되지 않게 합니다.
+      //   (잠금은 혀가 중립을 한 번 스치거나, 장애물을 통과해 달리기 시작하면 기다림 없이 바로 풀림)
+      if (!(face.visible && getUDInfo().ready && jawOk)) { // 잴 수 없는 상태(얼굴 없음·모델 전·입 다묾)라면
+        udDirT = 0; udDirLast = 0;                //    "방향 이어짐"이 끊김
+      } else if (d === 0) {                       //    가운데라면
+        udDirT = 0; udDirLast = 0;                //    방향 지속은 끊김
+        udArmed = true;                           //    ★ 스치기만 해도 즉시 오답 잠금 해제(0.5초 기다림 없음)
+      } else if (rsRun.mode !== "wait") {         //    위/아래인데 아직 달리는·통과하는 중이라면
+        udDirT = 0; udDirLast = 0;                //    ★ 방향 시간은 안 침(검증 확정: 멈춘 뒤 0.3초 유지부터 접수 —
+                                                  //      멈추는 첫 프레임에 장애물을 보기도 전에 접수되지 않게)
+        udArmed = true;                           //    통과해서 달리는 중이면 오답 잠금도 풀어줌(새 장애물은 새 기회)
+      } else {                                    //    위/아래 + 장애물 앞에 멈춰 있다면
+        if (d === udDirLast) udDirT += dt;        //    같은 방향이 이어지면 누적
+        else { udDirLast = d; udDirT = 0; }       //    방향이 바뀌면 처음부터 다시 잼
+        if (udArmed && udDirT >= UD_DIR_SEC) {    // ★ (오답 잠금이 없을 때) 0.3초 이어진 방향이면 접수
+          const act = runnerAct(d);               //    달리기에 전달(맞으면 점프/숙이기 시작, 틀리면 갸우뚱)
+          if (act) {                              //    판정이 실제로 접수됐다면(성공이든 오답이든)
+            udDirT = 0;                           //    유지 시간은 다시 잼(접수 한 번당 0.3초씩)
+            if (d > 0) runUpCount += 1;           //    위로 움직인 횟수 +1(정답·오답 모두 — 실제 운동량, 스펙 §5)
+            else runDownCount += 1;               //    아래로 움직인 횟수 +1
+            if (act.ok) runnerHintT = 0;          //    맞았으면 남아 있던 안내 지움(통과하는데 잔소리가 남지 않게)
+            else {                                //    틀렸으면
+              udArmed = false;                    //    ★ 오답 잠금 — 중립을 스치거나 방향을 바꾸면 다시 열림
+              runnerHintT = 2.4;                  //    "앗! 반대예요~" 안내를 잠시 켬
+            }
+          }
+        }
+      }
+      if (runnerHintT > 0) runnerHintT -= dt;     //    안내 남은 시간 줄이기
+      if (isRunnerWon()) onRunnerWin();           //    골인 축하(폭죽 3초)가 끝났으면 완료 카드 열기(스펙 6단계)
+    }
+  } else if (currentStage === 9) {                //    또는 떠먹여주기(스테이지10, 마지막)라면 (★ 번호를 꼭 적어 둠)
+    if (screen === "game" || screen === "clear") { //   완료 카드 뒤에서도 폭죽이 계속 움직이게 clear에서도 갱신
+      updateFeeding(dtClock);                     //    다섯 동작 상태 머신 + 숟가락·폭죽 진행("실제 시간"으로 재야 정확해요)
+    }
+    if (screen === "game") {                      //    판정은 게임 화면에서만
+      updateFeedingJudge(dtClock);                //    ★다섯 동작 판정(스펙 3~4단계)
+      if (isFeedingWon()) onFeedingWin();         //    다섯 술 완주 + 축하(폭죽)가 끝났으면 완료 카드 열기(스펙 7단계)
+    }
+  } else if (currentStage === 8) {                //    또는 기침 볼링(스테이지9)이라면 (★ 번호를 꼭 적어 둠)
+    updateBowling(dtClock);                       //    공 굴러가기·핀 쓰러지기·새 핀 세우기 진행(실제 시간으로 — 연습 화면에선 그냥 서 있음)
+    // ★ 기침 판정 결과 받기(스펙 2단계) — 소리 재기·판정은 위 updateMicMeter가 이미 했고, 여기서는 화면 표시만 챙깁니다
+    const cough = takeCough();                    //    이번 프레임에 기침이 인정됐나(없으면 null)
+    const rej = takeReject();                     //    기침으로 안 센 소리가 있었나(둘 다 매 프레임 비워 둬야 낡은 결과가 안 남음)
+    if (screen === "game") {                      //    표시는 게임 화면에서만(표지·완료 화면에서는 조용히 넘어감)
+      if (cough) {                                //      인정됐다면
+        const bst = getBowlingInfo();             //        지금 볼링 진행 상태(쉬는 중·클리어 중인지 — 스펙 6단계)
+        const lv = coughLevel(cough.peak);        //        ★ 세기 등급 매기기(스펙 4단계 — 살살/보통/세게)
+        if (bst.victory) {                        //        ⓐ 클리어 축하 중 — 게임이 끝났으니 조용히 넘어감(횟수도 안 셈)
+        } else if (bst.resting) {                 //        ⓑ ★ 프레임 사이 쉬는 시간(스펙 §5 임상 안전) — 공은 안 굴리고 안내만
+          if (lv >= 3) coughLvN.hard += 1;        //          기침 자체는 실제 운동량이라 세기별 기록에는 넣음(러너의 오답 기록과 같은 원칙)
+          else if (lv === 2) coughLvN.mid += 1;   //          보통 횟수 +1
+          else coughLvN.soft += 1;                //          살살 횟수 +1
+          coughPopT = 0;                          //          세기 칭찬 표시는 안 함(쉬라는 안내가 우선)
+          rejectPopT = 1.5;                       //          "지금은 쉬는 시간" 안내를 잠깐 띄움
+          rejectPopKind = "restframe";            //          (그리기에서 문구로 바뀜)
+        } else {                                  //        ⓒ 평소(플레이 중·"준비되면 콜록!" 대기)라면
+          if (lv >= 3) coughLvN.hard += 1;        //          세게 횟수 +1(이번 판 세기별 기록)
+          else if (lv === 2) coughLvN.mid += 1;   //          보통 횟수 +1
+          else coughLvN.soft += 1;                //          살살 횟수 +1
+          coughPopT = 1.0;                        //          세기 표시를 1초 띄움(★디바운스 1초와 맞춤 — 더 길게 두면
+                                                  //           그 사이에 생기는 "잠깐 쉬었다 해요" 안내가 영영 못 나옵니다, 검증 확정)
+          coughPopInfo = { peak: cough.peak, dur: cough.dur, n: cough.n, lv: lv }; // 표시용 정보에 등급을 얹어 기억
+          rejectPopT = 0;                         //          안내가 떠 있었으면 지움(칭찬이 우선)
+          rollBall(lv);                           //          ★ 볼링공 굴리기!("준비되면 콜록!" 대기 중이면 이 공이 새 프레임의 첫 공)
+        }
+      }
+      if (rej && (rej.reason === "rest" || coughPopT <= 0)) { // 안내를 띄울 상황이면
+        const bst2 = getBowlingInfo();            //        지금 볼링 진행 상태(위 기침 분기와 별개로 거절만 온 프레임도 있어 새로 읽음)
+        if (bst2.victory) {                       //        ⓐ 클리어 축하 중 — 게임이 끝났으니 거절 안내도 조용히 넘어감
+        } else if (bst2.resting) {                //        ⓑ ★ 쉬는 시간 — "말소리 같아요"·"더 시원하게!" 같은 기침 유도 문구가
+          rejectPopT = 1.5;                       //          "쉬어요" 안내와 모순되게 뜨던 것(검증 확정)을 전부
+          rejectPopKind = "restframe";            //          "지금은 쉬는 시간" 안내로 통일(임상 안전 톤 유지 — 스펙 §5)
+        } else {                                  //        ⓒ 평소라면 원래대로
+          rejectPopT = 1.5;                       //          왜 안 셌는지 1.5초 안내(사용자 확정)
+          rejectPopKind = rej.reason;             //          이유 종류 기억
+          if (rej.reason === "rest") coughPopT = 0; //        ★"잠깐 쉬었다 해요"는 칭찬을 덮어씀 — 연달아 기침하지 말라는 안내라 바로 보여야 해요(스펙 §5 임상 안전)
+        }
+      }
+    }
+    if (!getBowlingInfo().celebrating) {          //    ★"스트라이크!"·"다 쓰러뜨렸어요!" 문구가 떠 있는 동안은 팝 시계를 멈춤
+                                                  //      (검증 확정: 안 멈추면 축하 1.7초 사이에 생긴 "잠깐 쉬었다 다시 해요"(임상 안전 안내)가
+                                                  //       화면 양보 중에 시계만 다 소진돼 영영 안 보였음 — 축하가 끝나면 이어서 보여줍니다)
+      if (coughPopT > 0) coughPopT -= dtClock;    //    표시 남은 시간 줄이기(실제 시간으로)
+      if (rejectPopT > 0) rejectPopT -= dtClock;  //    안내 남은 시간도 줄이기
+    }
+    if (screen === "game" && isBowlingWon()) onBowlingWin(); // 3프레임 클리어 + 축하(폭죽 3초)가 끝났으면 완료 카드 열기(스펙 6단계)
   }
   drawGame();                                     // ⑥ 오른쪽 게임 화면 그리기
   drawCamOverlay();                               // ⑥-2 왼쪽 카메라 화면 위 밧줄 그리기(줄다리기 게임 중에만)
   requestAnimationFrame(loop);                    // 다음 프레임 예약(계속 반복)
+}
+
+// ═══════════════════════════════════════════════
+// ★ 스테이지10(떠먹여주기) 다섯 동작 판정 — 스펙 3~4단계 (2026-08-07)
+//   다섯 동작을 "순서대로 하나씩"만 봅니다. 지금 차례가 아닌 동작은 아예 안 봐요(스펙 §5 "한 번에 한 동작").
+//   판정 자체는 앞 스테이지에서 이미 검증된 것을 그대로 재사용합니다(스펙 §7).
+// ═══════════════════════════════════════════════
+const FEED_CHIN_PITCH = 10;   // 턱 당기기: 고개 각도가 기준보다 이만큼(도) 이상 변해야 인정
+                              //   ★옛 데스크톱판은 12도였는데, 거긴 "삼키기"가 아니라 턱 당기기 자체가 목표라 크게 잡았어요.
+                              //   여기서는 삼키면서 살짝 당기는 동작이라 조금 낮춥니다(테스트 후 튜닝 대상)
+const FEED_CHIN_NOSE = 0.010; // 턱 당기기: 코끝이 화면에서 이만큼(영상 높이의 1%) 아래로 내려가야 "숙였다"로 봄
+                              //   ★★이게 "아래로 숙일 때만 인정"(사용자 확정)을 지키는 장치입니다.
+                              //   고개 각도(pitch)만 보면 부호가 기기마다 달라 위로 젖혀도 통과하는데, 코끝 높이는
+                              //   방향이 항상 확실해요(숙이면 화면에서 아래로 = 값이 커짐). 둘 다 만족해야 인정합니다.
+                              //   각도만 쓰면 "고개 젖히기"가 통과하고, 코끝만 쓰면 "몸을 앞으로 기울이기"가 통과합니다 —
+                              //   둘을 같이 보면 "정말로 고개를 숙였을 때"만 걸립니다
+let feedPitchSum = 0, feedPitchCnt = 0; // 이번 술의 평소 고개 각도를 모으는 합계·횟수
+let feedNoseSum = 0, feedNoseCnt = 0;   // 이번 술의 평소 코끝 높이를 모으는 합계·횟수
+let feedBasePitch = null;     // 이번 술의 기준 고개 각도(턱을 당기기 "전"에 확정)
+let feedBaseNose = null;      // 이번 술의 기준 코끝 높이
+let feedUsePitch = false;     // 이번 술의 턱 판정에 고개 각도를 쓸 것인가(술 시작 때 한 번 정함 — 아래 이유 참고)
+let feedHoldT = 0;            // "숨 참기"를 이어서 유지한 시간(초)
+let feedLastStep = -1;        // 지난 프레임의 동작 번호(동작이 바뀌는 순간을 알아채려고)
+let feedPendingCough = false; // 전환 완충 중에 들어온 기침을 잠시 맡아 두는 자리(아래 이유 참고)
+let feedFaceH = 0;            // 화면에 보이는 얼굴 높이(px) — 숟가락 크기를 얼굴에 맞추는 데 씀.
+                              //   얼굴이 잠깐 안 보여도 마지막 값을 유지해야 숟가락 크기가 깜빡이지 않아요
+
+function updateFeedingJudge(dt) {
+  if (currentStage !== 9) return;                 // 떠먹여주기에서만
+  if (screen !== "game") return;                  // 게임 화면에서만(표지·완료 화면에서는 판정 안 함)
+
+  // ★소리 판정 결과는 "매 프레임" 비워 둬야 합니다 — 안 그러면 입 벌리기 하다 난 기침이 남아 있다가
+  //   나중에 기침 차례가 왔을 때 저절로 통과해 버려요(스테이지9에서 확정된 방식)
+  const cough = takeCough();                      // 이번 프레임에 기침이 인정됐나(없으면 null)
+  takeReject();                                   // 안 셌던 소리 기록도 비움
+
+  // 숟가락 크기용 얼굴 높이 — 조금씩 따라가게 해서 랜드마크 떨림에 숟가락이 커졌다 작아졌다 하지 않게
+  const fh = faceHeightOnPanel();                 // 지금 얼굴 높이(안 보이면 0)
+  if (fh > 0) feedFaceH = feedFaceH > 0 ? feedFaceH + (fh - feedFaceH) * 0.15 : fh; // 처음엔 그 값, 그 뒤엔 서서히
+
+  const info = getFeedingInfo();                  // 지금 몇 번째 동작인가
+  const micInfo = getMicInfo();                   // 마이크 상태(기침 차례에 안내를 띄우려고)
+  setFeedingMic(micInfo.ready, micInfo.denied);   // ★막혀 있으면 화면이 이유를 알려 줍니다(안 그러면 기침 차례에서 영영 멈춘 채 이유를 모름)
+  if (info.victory) return;                       // 다 먹었으면 더 볼 것 없음
+
+  // ── 동작이 바뀌는 순간에 챙길 것들 ──
+  if (info.stepIdx !== feedLastStep) {
+    feedLastStep = info.stepIdx;                  // 지금 동작을 기억하고
+    feedHoldT = 0;                                // 유지 시간은 새 동작에서 다시 0부터
+    if (info.stepIdx !== 4) feedPendingCough = false; // 기침 차례가 아니면 맡아 둔 기침은 버림(엉뚱한 때 쓰이지 않게)
+    if (info.stepIdx === 2) {                     // ★"숨 참기" 차례 = 여기서부터 평소 자세를 잽니다(아래 이유 참고)
+      feedPitchSum = 0; feedPitchCnt = 0;
+      feedNoseSum = 0; feedNoseCnt = 0;
+      feedBasePitch = null; feedBaseNose = null;
+    }
+    if (info.stepIdx === 3) {                     // ★턱 당기기 차례가 왔으면, 그때까지 모은 값으로 기준을 확정
+      if (feedPitchCnt > 0) feedBasePitch = feedPitchSum / feedPitchCnt;
+      if (feedNoseCnt > 0) feedBaseNose = feedNoseSum / feedNoseCnt;
+      // ★판정 방식도 여기서 한 번만 정합니다 — 매 프레임 정하면, 고개 각도가 간헐적으로 안 오는 프레임마다
+      //   "코끝만 보는" 느슨한 방식으로 잠깐씩 바뀌어 10도 조건이 통째로 새 나갑니다(검증 확정)
+      feedUsePitch = feedPitchCnt > 0;            // 각도를 충분히 받았으면 각도+코끝, 아니면 코끝만
+    }
+  }
+
+  // ── ★평소 자세 모으기 — "숨 참기"(3번째 동작) 동안의 평균을 기준으로 씁니다 ──
+  //   ★기준을 잡는 시점이 이 판정의 전부입니다:
+  //     ⓐ 턱을 당기라고 한 "그 순간"에 잡으면, 이미 숙이고 있던 분은 그 자세가 기준이 돼 영영 인정이 안 됩니다
+  //        (옛 3D판에서 실제로 났던 버그 — HANDOFF.md에 기록됨)
+  //     ⓑ 반대로 첫 동작부터 전부 평균 내면, 앞 동작에서 오래 걸린 분은 옛 자세가 기준을 끌어당깁니다
+  //        (기준선이 화면 높이의 1%뿐이라 이 정도 치우침도 오판정이 됩니다 — 검증 지적)
+  //   그래서 "턱 당기기 바로 앞 동작"인 숨 참기 동안만 잽니다 — 가장 가깝고, 그때 고개는 반드시 편한 자세예요
+  if (info.stepIdx === 2 && face.visible) {
+    if (face.hasPitch) { feedPitchSum += face.pitch; feedPitchCnt += 1; } // 고개 각도(못 받는 기기도 있어서 따로 셈)
+    feedNoseSum += face.nose.y; feedNoseCnt += 1;                          // 코끝 높이
+  }
+
+  if (info.resting) { feedHoldT = 0; return; }    // 술 사이 쉬는 중에는 판정하지 않음
+  if (info.locked) {                              // 방금 해내서 잠깐 쉬는 중이면(스펙 §2 전환 완충)
+    feedHoldT = 0;                                // 안내를 띄운 시간은 완충이 풀린 뒤부터 셈
+    // ★그 사이에 한 기침은 버리지 않고 맡아 둡니다 — "꿀꺽" 직후 바로 콜록! 하는 게 가장 자연스러운 순서인데,
+    //   버리면 마이크 디바운스(1초)까지 겹쳐 최대 2초 동안 아무리 기침해도 안 먹히는 구간이 생깁니다(검증 확정)
+    if (info.stepIdx === 4 && cough) feedPendingCough = true;
+    return;                                       // 판정은 완충이 풀린 뒤에
+  }
+
+  const jaw = face.blend.jawOpen || 0;            // 지금 입을 얼마나 벌리고 있나(0~1)
+
+  if (info.stepIdx === 4) {                       // ── ⑤ 기침 — 스테이지9의 마이크 판정 그대로 ──
+    // ★이 동작만 얼굴을 안 봅니다 — 기침은 소리로 판정하고, 어르신은 입을 손으로 가리고 기침하도록 배웁니다.
+    //   얼굴이 안 보인다고 막으면 "제대로 한 기침"이 통째로 버려져요(검증 확정)
+    if (cough || feedPendingCough) {              // 지금 기침했거나, 완충 중에 맡아 둔 기침이 있으면
+      feedPendingCough = false;                   //   맡아 둔 건 비우고
+      feedingStepDone();                          //   한 술 완료!
+    }
+    return;                                       // 아래 얼굴 판정은 건너뜀
+  }
+
+  if (!face.visible) return;                      // 나머지 네 동작은 얼굴이 보여야 판정(다른 스테이지와 같은 원칙)
+
+  if (info.stepIdx === 0) {                       // ── ① 입 벌리기 — 스테이지1 계단과 같은 기준 ──
+    if (jaw >= OPEN_THR) feedingStepDone();       //    크게 아~ 벌리면 한 술 받기 성공
+  } else if (info.stepIdx === 1) {                // ── ② 입 다물기 — 다시 다물면 인정 ──
+    if (jaw <= CLOSE_THR) feedingStepDone();      //    ①에서 벌린 뒤라야 여기 오므로 "벌렸다 다물기"가 보장됩니다
+  } else if (info.stepIdx === 2) {                // ── ③ 숨 참기 — ★세지 않고 안내만 한 뒤 바로 넘어감(사용자 확정 2026-08-07 변경) ──
+    //   예전엔 "입 다문 채 2초 유지"를 쟀는데, 2초를 세는 동안 숨 참기와 삼키기가 끊겨 타이밍이 어색했습니다.
+    //   ★성문 위 삼킴법은 "숨을 참은 그 상태로 삼키는" 기법이라, 사이에 기다림이 끼면 오히려 기법이 끊깁니다.
+    //   그래서 입 모양을 따지지 않고 "숨을 참으세요!"를 잠깐 보여준 뒤 곧바로 ④ 턱 당겨 꿀꺽으로 넘깁니다
+    feedHoldT += dt;                              //    안내를 띄운 시간 누적
+    if (feedHoldT >= FEED_HOLD_SHOW_SEC) feedingStepDone(); // 안내를 읽을 만큼 지나면 바로 다음 동작으로
+  } else if (info.stepIdx === 3) {                // ── ④ 턱 당겨 꿀꺽 — ★아래로 숙일 때만 인정(사용자 확정) ──
+    if (feedBaseNose === null) return;            //    기준을 못 쟀으면(얼굴이 계속 안 보였던 경우) 이번 프레임은 건너뜀
+    const dNose = face.nose.y - feedBaseNose;     //    코끝이 기준보다 얼마나 내려갔나(+면 아래로 = 숙임)
+    let down;                                     //    정말로 고개를 숙였는가
+    if (feedUsePitch) {                           //    이번 술은 각도까지 보기로 정했으면
+      if (!face.hasPitch) return;                 //      각도가 안 온 프레임은 그냥 건너뜀(느슨한 방식으로 몰래 바뀌지 않게)
+      const dPitch = Math.abs(face.pitch - feedBasePitch); // 각도가 얼마나 변했나(부호는 기기마다 달라 크기만 봄)
+      down = dPitch >= FEED_CHIN_PITCH && dNose >= FEED_CHIN_NOSE; // 충분히 돌렸고 + 그 방향이 아래쪽일 때만
+    } else {                                      //    각도를 못 받는 기기면 = 코끝 높이만으로(대신 더 엄격하게)
+      down = dNose >= FEED_CHIN_NOSE * 2.5;       //      옛 3D판이 코끝만으로 판정할 때 쓰던 정도의 기준
+    }
+    if (down) feedingStepDone();                  //    숙였으면 꿀꺽 성공!
+  }
 }
 
 // ── 입 벌리기 1회 감지(디바운스) — 스테이지 1(계단) 전용 ──
@@ -898,12 +1381,89 @@ function onFruitWin() {
   screen = "clear";                               // 완료 화면 상태로(이 함수가 다시 불리지 않게)
 }
 
+// ── 골인 깃발 도착! 완료 카드 열기(폭죽은 카드 뒤에서 계속 터짐 — 스펙 6단계) ──
+function onRunnerWin() {
+  clearMsg.textContent = "골인 깃발에 도착했어요!"; // 완료 카드의 축하 문구(스테이지8용)
+  clearStats.textContent =                        // 이번 판 기록 채우기(재활량 데이터 — 혀 상하 운동량)
+    "혀 위아래 운동 " + (runUpCount + runDownCount) + "회 (위 " + runUpCount + " · 아래 " + runDownCount + ")";
+  const tot = addRecord({ ups: runUpCount, downs: runDownCount }); // 이번 판을 누적에 더하고 누적값 받기("s7" 칸)
+                                                  //   (위/아래를 따로 쌓아 두면 나중에 상하 비대칭을 살펴볼 수 있음 — 스펙 §5)
+  clearTotal.textContent =                        // 지금까지 쌓인 운동량 한 줄 더
+    "지금까지 " + tot.plays + "판 · 혀 위아래 " + ((tot.ups || 0) + (tot.downs || 0)) + "회";
+  clearPanel.hidden = false;                      // 완료 카드 보여주기
+  stage8Badge.hidden = false;                     // 카드 맵의 8번 카드에 "✅ 완료!" 배지 달기
+  screen = "clear";                               // 완료 화면 상태로(이 함수가 다시 불리지 않게)
+}
+
+// ── 기침 볼링 클리어! 완료 카드 열기(폭죽은 카드 뒤에서 계속 움직임 — 스펙 6단계) ──
+function onBowlingWin() {
+  const total = coughLvN.soft + coughLvN.mid + coughLvN.hard; // 이번 판 기침 총 횟수(세기별 합)
+  const rec = getBowlingRecord();                 // 스트라이크 횟수 받아 오기(bowling.js)
+  clearMsg.textContent = "볼링 3프레임을 모두 클리어했어요!"; // 완료 카드의 축하 문구(스테이지9용)
+  clearStats.textContent =                        // 이번 판 기록 — 기침 세기 분포는 임상적으로 의미 있는 추이 데이터(스펙 §5)
+    "기침 " + total + "번 (살살 " + coughLvN.soft + " · 보통 " + coughLvN.mid + " · 세게 " + coughLvN.hard + ")"
+    + (rec.strikes > 0 ? " · 스트라이크 " + rec.strikes + "번" : ""); // 스트라이크가 있으면 자랑 한 줄 더
+  const tot = addRecord(                          // 이번 판을 누적에 더하고 누적값 받기("s8" 칸)
+    { coughs: total, soft: coughLvN.soft, mid: coughLvN.mid, hard: coughLvN.hard, strikes: rec.strikes });
+  clearTotal.textContent =                        // 지금까지 쌓인 운동량 한 줄 더
+    "지금까지 " + tot.plays + "판 · 기침 " + tot.coughs + "번";
+  clearPanel.hidden = false;                      // 완료 카드 보여주기
+  stage9Badge.hidden = false;                     // 카드 맵의 9번 카드에 "✅ 완료!" 배지 달기
+  screen = "clear";                               // 완료 화면 상태로(이 함수가 다시 불리지 않게)
+}
+
+// ── ★떠먹여주기 클리어! 완료 카드 열기 (스펙 7단계 — 폭죽·빈 그릇은 카드 뒤에서 계속 보임) ──
+function onFeedingWin() {
+  const rec = getFeedingRecord();                 // 이번 판 기록(먹은 술 수·걸린 시간)
+  const mm = Math.floor(rec.seconds / 60);        // 분
+  const ss = rec.seconds % 60;                    // 초
+  const timeText = mm > 0 ? mm + "분 " + ss + "초" : ss + "초"; // 1분이 안 되면 초만
+  clearMsg.textContent = "맛있게 다 드셨어요!";    // 완료 카드의 축하 문구(스테이지10용 — 스펙 §1 문구 그대로)
+  clearStats.textContent =                        // 이번 판 기록(스펙 §5 "완주 횟수·소요 시간")
+    "다섯 술 완주 · 걸린 시간 " + timeText;
+  const tot = addRecord({ spoons: rec.spoons, seconds: rec.seconds }); // 누적에 더하기("s9" 칸 — 판 수는 addRecord가 알아서 셈)
+  clearTotal.textContent =                        // 지금까지 쌓인 운동량 한 줄 더
+    "지금까지 " + tot.plays + "판 · 삼킴 연습 " + (tot.spoons || 0) + "번";
+  // ★스펙 §5 "피날레 안내 카드 생략 금지" — 이 게임의 목적(임상 의미 전달) 그 자체입니다
+  //   ⚠문구를 늘리지 말 것: 카드가 길어지면 낮은 창에서 버튼이 화면 밖으로 나갑니다(검증 확정)
+  clearTip.innerHTML =
+    "방금 하신 순서는 실제 <b>안전한 삼킴법(성문 위 삼킴법)</b>이에요.<br>"
+    + "식사 때도 이 순서를 기억해 보세요!";
+  clearTip.hidden = false;                        // 상자 보이기(다른 스테이지에서는 startRun이 숨김)
+  clearPanel.hidden = false;                      // 완료 카드 보여주기(★다른 스테이지와 똑같이 화면 한가운데 — 사용자 확인 2026-08-07)
+  stage10Badge.hidden = false;                    // 카드 맵의 10번 카드에 "✅ 완료!" 배지 달기
+  screen = "clear";                               // 완료 화면 상태로(이 함수가 다시 불리지 않게)
+}
+
 // ── "다시 하기" 버튼: 처음부터 다시 한 판(연습은 다시 안 함, 기준값 그대로) ──
 retryBtn.addEventListener("click", () => {
   clearPanel.hidden = true;                       // 완료 카드 숨기기
   clearPanel.classList.remove("album-low");       // 카드 위치를 원래(가운데)로 — 미소 사진관 엔딩에서만 아래로 내려가 있음
   startRun();                                     // 계단·기록 초기화하고 바로 게임
 });
+
+// ── ★ 화면을 떠나기 전에, 이미 끝낸 판의 기록을 놓치지 않게 마무리해 주기(다듬기 — 검증 확정) ──
+// 골인·완주 축하는 3초 동안 이어지는데, 그 사이에 "카드 고르기로"를 누르면 완료 카드가 뜨기 전이라
+// 기록(addRecord)이 실행되지 않아 이번 판 운동량이 통째로 사라졌습니다. 나가기 직전에 한 번 챙깁니다.
+function finishIfWon() {
+  if (screen !== "game") return;                  // 게임 중(=축하 연출 중)일 때만 볼 일이 있음
+  if (currentStage === 9 && isFeedingDone()) {    // 떠먹여주기: 다섯 술을 다 먹고 축하(폭죽) 중이었다면(스펙 7단계)
+    onFeedingWin();                               // 기록·배지를 남기고(완료 카드는 곧바로 숨겨짐)
+  } else if (currentStage === 8 && isBowlingDone()) { // 기침 볼링: 3프레임을 다 마치고 축하 중이었다면(스펙 6단계)
+    onBowlingWin();                               // 기록·배지를 남기고(완료 카드는 곧바로 숨겨짐)
+  } else if (currentStage === 7 && isRunnerDone()) { // 러너: 깃발에 도착해 축하 중이었다면
+    onRunnerWin();                                // 기록·배지를 남기고(완료 카드는 곧바로 숨겨짐)
+  } else if (currentStage === 6 && isFruitDone()) { // 과일 분류: 다 나누고 축하 중이었다면
+    onFruitWin();                                 // 같은 이유로 기록 남기기
+  } else if (currentStage === 5 && getMode() === "victory") { // 아이스크림: 두 개를 다 먹고 축하(폭죽) 중이었다면
+    onIcecreamWin();                              // ★ isAllEaten()이 아니라 "victory"로 확인해야 함(검증 확정: isAllEaten은
+                                                  //   "지금 콘을 다 먹었나"라서 첫 콘 축하 3초에도 참 → 절반만 하고 2개 완주로 기록될 뻔했음)
+  } else if (currentStage === 2 && getHeartMode() === "victory") { // 뽀뽀 하트: 하트 3개를 다 그리고 축하 중이었다면
+    onHeartWin();                                 // 같은 이유로 기록 남기기(검증 확정: 이 스테이지도 왼쪽 위 나가기 버튼이 있어 같은 유실이 있었음)
+  } else if (currentStage === 4 && (smileMode === "done" || smileMode === "album")) { // 미소 사진관: 5장을 다 찍고 마무리 인사·앨범 감상 중이었다면
+    onSmileWin();                                 // 같은 이유로 기록 남기기(★유실 창이 인사 2초+앨범 6초 = 8초로 가장 길었음 — 재검증에서 발견)
+  }
+}
 
 // ── "카드 고르기로" 버튼: 스테이지 선택 화면으로 돌아가기 ──
 mapBtn.addEventListener("click", () => {
@@ -916,6 +1476,7 @@ mapBtn.addEventListener("click", () => {
 
 // ── [스테이지3·5] 왼쪽 위의 "카드 고르기로" 버튼 — 완료 카드 전에도 나갈 수 있게(둘 다 정식 — 사용자 확정) ──
 camBackBtn.addEventListener("click", () => {
+  finishIfWon();                                  // ★ 축하 연출 도중이었다면 이번 판 기록을 먼저 남김(안 그러면 유실 — 검증 확정)
   practicePanel.hidden = true;                    // 혹시 떠 있던 연습 카드 숨기기
   clearPanel.hidden = true;                       // 혹시 떠 있던 완료 카드 숨기기
   clearPanel.classList.remove("album-low");       // 카드 위치도 원래(가운데)로 — 미소 사진관 엔딩에서만 아래로 내려가 있음
@@ -1281,6 +1842,16 @@ function pointOnPanel(nx, ny) {
   return { x: pw - x, y: y };                     // 웹캠이 거울 모드(좌우 반전)라 가로만 뒤집어서 돌려줌
 }
 
+// ── 지금 화면에 보이는 얼굴 높이(이마~턱, px) — 떠먹여주기에서 숟가락 크기를 얼굴에 맞추는 데 씀 ──
+// ★화면 크기로 정하면 안 됩니다: 얼굴은 웹캠 확대 배율을 따라 커지는데 숟가락만 상한에 걸려
+//   큰 모니터에서 입의 절반만 해졌습니다(검증 확정). 얼굴을 직접 재면 카메라에 가까이 와도 알아서 맞아요.
+function faceHeightOnPanel() {
+  if (!face.visible || !face.lm) return 0;        // 얼굴이 안 보이면 잴 수 없음(0 = 모름)
+  const top = pointOnPanel(face.lm[10].x, face.lm[10].y);  // 이마 꼭대기(10번 점)
+  const bottom = pointOnPanel(face.lm[152].x, face.lm[152].y); // 턱 끝(152번 점)
+  return Math.hypot(bottom.x - top.x, bottom.y - top.y);  // 두 점 사이 거리 = 화면에서의 얼굴 높이
+}
+
 // ── 입 중심 위치를 카메라 화면 좌표로 (위 변환을 그대로 씀) ──
 function mouthOnPanel() {
   if (!face.mouth.has) return null;               // 아직 한 번도 입을 못 찾았을 때만 위치 없음(잠깐 끊겨도 마지막 위치를 계속 씀)
@@ -1464,9 +2035,274 @@ function updateLRMeter() {
   else lrStateEl.textContent = "중앙";             // 사이면 가운데
 }
 
+// ── [스테이지9] 마이크 소리 크기 재기 + 값 상자 갱신 (스펙 1단계 = 소리부터 눈으로 확인) ──
+// dt = 지난 프레임 이후 흐른 실제 시간(초) — "가장 컸던 소리"를 잠깐 붙잡아 두는 데 씀
+function updateMicMeter(dt) {
+  if (currentStage !== 8 && currentStage !== 9) return; // 소리를 쓰는 두 게임에서만(기침 볼링·떠먹여주기)
+  updateMic(dt);                                  // ★ 이번 프레임의 소리 크기 재기(mic.js — 마이크가 준비 전이면 알아서 그냥 넘어감)
+  if (currentStage !== 8) return;                 // ★아래 값 상자는 기침 볼링에만 있음(떠먹여주기는 카메라 전체 화면이라 상자를 안 씁니다)
+  const info = getMicInfo();                      // 잰 결과 읽어 오기
+
+  const lv = Math.round(info.level);              // 지금 소리 크기(0~100 — 소수점은 어지러워서 반올림)
+  micValueEl.textContent = lv;                    // 큰 숫자로 표시
+  micFillEl.style.width = info.level + "%";       // 막대를 그만큼 채우기
+  micFillEl.style.background = info.level >= 70   // 색으로도 크기를 알 수 있게(소리가 클수록 진하게 — 아직 "판정"은 아니고 보기 편하라고)
+    ? "#ff7043"                                   //   아주 큼 = 주황
+    : info.level >= 40 ? "#ffd54f"                //   보통 = 노랑
+    : "#4caf50";                                  //   작음 = 초록
+  micPeakEl.style.left = "calc(" + Math.min(info.peak, 99) + "% - 2px)"; // 흰 눈금을 "가장 컸던 소리" 자리에(오른쪽 끝에서 잘리지 않게 99%까지)
+
+  if (!info.ready) {                              // 마이크가 아직 준비 안 됐으면 이유를 알려 줌
+    micMsgEl.textContent = info.denied            // 왜 안 되는지에 따라 안내가 달라요
+      ? "⚠ 마이크가 막혀 있어요(주소창 🎤에서 허용)"
+      : info.failed ? "⚠ 마이크를 찾을 수 없어요"
+      : info.loading ? "마이크 준비 중…"
+      : "마이크 준비 전";
+  } else {                                        // 정상 동작 중이면 참고 숫자 표시(기침 횟수 = 이 게임의 재활량)
+    micMsgEl.textContent = "기침 " + info.coughs + "번 · 최대 " + Math.round(info.peak) + " · 원본 " + info.rms.toFixed(3);
+                                                  // ★문구를 짧게 유지 — 이 줄은 한 줄로만 쓰게 돼 있어서(nowrap) 길면 좁은 창에서 상자 밖으로 삐져나옴(검증 확정)
+  }
+}
+
+// ── [스테이지8] 혀 위아래 값 상자 갱신 (스펙 1단계 = 판정부터 눈으로 확인) ──
+function updateUDMeter() {
+  if (currentStage !== 7) return;                 // 러너에서만 갱신(다른 게임에서는 상자가 숨겨져 있음)
+  const info = getUDInfo();                       // 모델 상태·마지막 판정 읽기(updown.js)
+  udJawEl.textContent = (face.blend.jawOpen || 0).toFixed(2); // 입 벌림 값(참고용)
+  udConfEl.textContent = Math.round(info.conf * 100); // 모델 확신도(%)
+  udCropEl.textContent = info.cropPx;             // 크롭 원본 크기(px — 작으면 흐려서 인식이 어려움)
+
+  const d = udDir();                              // 최종 판정(+1 위 / 0 중립 / −1 아래)
+  udStateEl.textContent = d > 0 ? "👆 위" : d < 0 ? "👇 아래" : "중립"; // 큰 글자로 표시
+
+  if (!info.ready) {                              // 모델이 아직 준비 안 됐으면(★ready를 먼저 봄 — 재시도로 성공한 뒤 옛 실패 표시가 남지 않게, 검증 확정)
+    udMsgEl.textContent = info.failed             // 실패 상태냐에 따라
+      ? "⚠ 모델을 못 불러왔어요(인터넷 확인)"      // 실패면 원인 안내
+      : "모델 준비 중… (약 9MB)";                  // 아니면 기다려 달라는 안내
+  } else if (!face.visible) {                     // 모델은 됐는데 얼굴이 안 보이면
+    udMsgEl.textContent = "얼굴을 찾는 중…";       // 다음 할 일 안내
+  } else {                                        // 정상 동작 중이면
+    udMsgEl.textContent = "모델: " + info.cls + " " + Math.round(info.conf * 100) + "%"; // 모델 원문(진단 참고 — 다수결 전 값)
+  }
+}
+
 // ── [스테이지6] 연습: "혀를 내밀었다 넣기" 한 번 = 연습 1회 ──
 // 다른 게임과 달리 개인 기준값을 재지 않습니다(혀 비율·입 벌림 기준이 고정값이라서).
 // 대신 게임 전에 동작을 익히고, 인식이 잘 되는지 확인하는 시간이에요.
+// ── [스테이지8 5단계] 러너 연습(워밍업): "위로 3번 → 아래로 3번"으로 모델 판정이 잘 되는지 확인 ──
+// 한 번 셀 때마다 가운데를 "스치기만 하면" 다음 횟수가 열림(0.5초 대기 없음 — 2026-08-05 완화, 게임과 같은 규칙).
+// 반대 방향은 세지 않고 조용히 넘어감(연습이니 나무람 없음).
+// dt = 지난 프레임에서 흐른 실제 시간(초) — "혀를 계속 대고 있는" 시간을 재는 데 씀
+function updateUDPractice(dt) {
+  if (screen !== "practice" || currentStage !== 7) return; // 러너 연습 화면에서만 동작
+  if (udReady) return;                            // 이미 다 마쳤으면 더 세지 않음(완료 문구·버튼 상태 유지)
+  const info = getUDInfo();                       // 모델 상태 읽기(준비 여부·크롭 크기)
+
+  // ① 상태 안내(모델 준비 중 / 입 다묾 / 카메라 멂) — 걷힐 때는 진행 문구로 되돌림(옛 안내가 화면에 남지 않게)
+  const jawOk = (face.blend.jawOpen || 0) >= UD_JAW_MIN; // ★ 입을 충분히 벌렸는가 — 다문 채 나온 판정은 안 셈(오작동 방지)
+  if (face.visible && jawOk && info.cropPx > 0) { // 입을 벌린 상태에서만 카메라 거리를 판단(다문 입은 크롭이 원래 작음)
+    if (!udPracFar && info.cropPx < 128) udPracFar = true;       // 들어올 때 기준 = 128px 미만(스펙 §2)
+    else if (udPracFar && info.cropPx >= 140) udPracFar = false; // 나갈 때 기준 = 140px 이상(★이중 기준 — 경계 거리에서
+  }                                               //   문구가 프레임마다 깜빡이지 않게. 다른 감지들과 같은 떨림 방지 방식)
+  let notice = "";                                // 이번 프레임의 상태 안내 종류
+  if (!info.ready) notice = "load";               // 모델(약 8.9MB)이 아직 준비 전
+  else if (face.visible && !jawOk) notice = "jaw"; // ★ 입을 다물고 있음 — 벌려야 판정이 시작됨(사용자 지적 반영)
+  else if (face.visible && udPracFar) notice = "far"; // 카메라가 멀어 입이 작게 잡힘(위 이중 기준의 결과)
+  if (notice === "load") {                        // 모델 준비 전이면
+    practiceMsg.textContent = info.failed         // 실패했는지에 따라
+      ? "⚠ 혀 모델을 못 불러왔어요 (인터넷 확인 후 F5)" // 실패 안내
+      : "혀 인식 모델을 준비하는 중… 잠시만요";          // 준비 중 안내
+  } else if (notice === "jaw") {                  // 입을 다물고 있으면
+    practiceMsg.textContent = "입을 아~ 벌린 채 해주세요"; // 벌리라는 안내(벌려야 혀를 볼 수 있어요)
+  } else if (notice === "far") {                  // 카메라가 멀면
+    practiceMsg.textContent = "📷 카메라에 조금 더 가까이 와주세요"; // 거리 안내
+  } else if (udPracNotice !== "") {               // 방금까지 상태 안내를 띄우고 있었는데 이제 정상이 됐다면
+    practiceMsg.textContent = udPhase === "up"    // 지금 부에 맞는 진행 문구로 복귀
+      ? "혀를 위로 " + (UD_PRAC_REPS - udUpDone) + "번 남았어요!"
+      : "아래로 " + (UD_PRAC_REPS - udDownDone) + "번 남았어요!";
+  }
+  udPracNotice = notice;                          // 이번 상태를 기억(다음 프레임의 복귀 판단용)
+  if (notice === "load") return;                  // 모델이 준비되면 다음 프레임부터 이어감
+
+  const d = udDir();                              // 지금 혀 판정(+1 위 / 0 중립 / −1 아래 — 7회 중 5표를 통과한 값)
+  // ★ 판정 규칙(2026-08-05 게임과 통일해 완화): "같은 방향 0.3초 유지"면 인정. 1회 인정마다 잠그고,
+  //   혀가 가운데를 한 번 스치면(0.5초 기다림 없이) 다음 횟수가 바로 열립니다 — "위→가운데→위" 왕복은
+  //   그대로 지키면서(한 번 길게 대고 있는 걸 여러 번으로 안 셈), "가운데 0.5초 연속" 대기만 없앰.
+  //   (사용자 발견: 값 상자에는 "아래"가 뜨는데 연습 횟수가 계속 안 세지던 원인이 바로 이 0.5초 대기였음 —
+  //    게임은 완화돼서 잘 되고 연습만 옛 규칙이 남아 있었음)
+  if (!(face.visible && jawOk)) {                 // 잴 수 없는 상태(얼굴 없음·입 다묾)라면
+    udDirT = 0; udDirLast = 0;                    // "방향 이어짐"이 끊김
+    udPracHoldT = 0;                              // "계속 대고 있음" 시간도 처음부터(그 상태 안내는 위 notice가 담당)
+    return;
+  }
+  if (d === 0) {                                  // 가운데라면
+    udDirT = 0; udDirLast = 0;                    // 방향 지속은 끊김
+    udPracHoldT = 0;                              // 대고 있는 상태도 끝남
+    udArmed = true;                               // ★ 가운데를 스치기만 해도 다음 횟수가 즉시 열림(기다림 없음)
+    return;
+  }
+  if (d === udDirLast) udDirT += dt;              // 같은 방향이 이어지면 누적
+  else { udDirLast = d; udDirT = 0; }             // 방향이 바뀌면 처음부터 다시 잼
+  if (!udArmed) {                                 // 방금 1회를 인정받고 아직 가운데를 안 거쳤는데 계속 대고 있다면
+    udPracHoldT += dt;                            // 대고 있는 시간 누적
+    if (udPracHoldT > 1.5 && notice === "") {     // ★ 1.5초 넘게 대고 있으면(검증 확정: 이 안내가 없으면
+      practiceMsg.textContent = udPhase === "up"  //   "위로 N번 더!"만 보여 왜 안 세지는지 알 수 없었음)
+        ? "좋아요! 혀를 가운데로 되돌렸다가, 다시 위로 콕!"
+        : "좋아요! 혀를 가운데로 되돌렸다가, 다시 아래로 쭉!";
+    }
+    return;
+  }
+  const need = udPhase === "up" ? 1 : -1;         // 지금 부(위로/아래로)에서 기다리는 방향
+  if (d === need && udDirT >= UD_DIR_SEC) {       // ★ 기다리던 방향이 0.3초 이어졌다면
+    udArmed = false;                              // 잠금 — 가운데를 한 번 스쳐야 다음 횟수(왕복 운동 유지)
+    udDirT = 0; udDirLast = 0;                    // 지속 시간들 처음부터
+    udPracHoldT = 0;                              // (칭찬 문구가 1.5초는 보이게)
+    onUDPracticeRep();                            // 연습 1회 인정!
+  }
+}
+
+// ── [스테이지8] 연습 동그라미 채우기 — "위로" 부와 "아래로" 부가 같은 동그라미 3개를 다시 씀 ──
+function setUDDots(n) {
+  for (let i = 0; i < practiceDots.length; i++) { // 동그라미 3개를 하나씩 보며
+    practiceDots[i].textContent = i < n ? "●" : "○"; // n개까지 채우고 나머지는 비움
+    practiceDots[i].classList.toggle("done", i < n); // 연두색 표시도 같이 맞춤
+  }
+}
+
+// ── [스테이지8] 연습 1회 인정: 횟수·동그라미·응원 문구 갱신, 부 넘기기, 완료 처리 ──
+function onUDPracticeRep() {
+  if (udPhase === "up") {                         // 1부 = 위로
+    udUpDone += 1;                                // 위로 횟수 +1
+    setUDDots(udUpDone);                          // 동그라미 채우기
+    if (udUpDone >= UD_PRAC_REPS) {               // 위로를 다 채웠다면 → 2부(아래로)로
+      udPhase = "down";                           // 2부 시작
+      practiceGuide.innerHTML = "좋아요! 이번엔 입을 아~ 벌린 채<br>혀끝을 <b>아래로</b> 쭉 내려보세요"; // 2부 안내로 교체
+                                                  //   ★"입을 아~ 벌린 채"를 꼭 넣음 — 1부 안내에는 있는데 2부에만 빠져 있었음(검증 지적).
+                                                  //   ★"안내 문구가 곧 인식률"(§17.3) — 자세를 정확히 적어야 모델이 잘 맞힘
+      practiceMsg.textContent = "이제 아래로 " + UD_PRAC_REPS + "번!"; // 진행 안내
+      setUDDots(0);                               // 동그라미 비우고 다시 채우기 시작
+    } else {
+      practiceMsg.textContent = "잘했어요! 위로 " + (UD_PRAC_REPS - udUpDone) + "번 더!"; // 응원 문구
+    }
+  } else {                                        // 2부 = 아래로
+    udDownDone += 1;                              // 아래로 횟수 +1
+    setUDDots(udDownDone);                        // 동그라미 채우기
+    if (udDownDone >= UD_PRAC_REPS) {             // 아래로도 다 채웠다면 → 워밍업 끝!
+      udReady = true;                             // "바로 시작"이 열림(중간 이탈 없이 끝까지 채운 지금에야)
+      gameStartBtn.disabled = false;              // "게임 시작" 버튼 켜기
+      practiceMsg.textContent = "참 잘했어요! 👏 위·아래 다 잘 돼요 — 이제 달려 볼까요!"; // 완료 축하
+      saveBaseline();                             // ★ 워밍업 완료를 브라우저에 저장(§16.1 — 다음에 연습 없이 "바로 시작")
+    } else {
+      practiceMsg.textContent = "잘했어요! 아래로 " + (UD_PRAC_REPS - udDownDone) + "번 더!"; // 응원 문구
+    }
+  }
+}
+
+// ── ★ [스테이지9 3단계] 기침 볼링 연습(캘리브레이션): 조용히 2초(배경 소음) → 콜록 2번(나의 기침 세기) ──
+// 마이크 감도·거리가 기기마다 달라서(스펙 §2), 잰 두 값으로 판정 문턱을 "내 기준"으로 바꿉니다.
+// dt = 지난 프레임 이후 흐른 실제 시간(초)
+function updateMicPractice(dt) {
+  if (screen !== "practice" || currentStage !== 8) return; // 기침 볼링 연습 화면에서만 동작
+  const cough = takeCough();                      // ★ 판정 결과는 단계와 상관없이 매 프레임 가져와 둠 — 안 가져가면
+  const rej = takeReject();                       //   게임 쪽 표시 코드가 대신 가져가 낡은 결과가 화면에 남습니다
+  if (coughReady) return;                         // 이미 다 마쳤으면 더 할 일 없음(완료 문구·버튼 상태 유지)
+
+  const info = getMicInfo();                      // 마이크 상태 읽기
+  if (!info.ready) {                              // 마이크가 아직 준비 안 됐으면 이유를 안내하고 기다림(러너 연습의 모델 안내와 같은 방식)
+    practiceMsg.textContent = info.denied         // 왜 안 되는지에 따라 안내가 달라요
+      ? "⚠ 마이크가 막혀 있어요 — 주소창 🎤에서 「허용」 후 새로고침"
+      : info.failed ? "⚠ 마이크를 찾을 수 없어요"
+      : "마이크 준비 중… 잠시만요";
+    return;
+  }
+  if (micPracNoteT > 0) micPracNoteT -= dt;       // 칭찬·안내가 떠 있으면 남은 시간 줄이기(모든 단계 공통 — 전환 안내도 이걸로 보호)
+
+  if (micCalPhase === "wait") {                   // ── 1) 안내문 읽을 여유(2초) ──
+    practiceMsg.textContent = "천천히 읽고, 조용히 계시면 돼요"; // (위 마이크 안내가 덮었더라도 여기서 되돌아옴)
+    micCalTime += dt;                             // 여유 시간 흘리기
+    if (micCalTime >= MIC_WAIT_SEC) {             // 여유가 끝나면
+      micCalPhase = "noise";                      // 소음 재기 시작
+      micCalTime = 0;                             // 시간 0부터
+      micNoiseBuf = [];                           // 표본도 비우고 시작
+    }
+    return;
+  }
+
+  if (micCalPhase === "noise") {                  // ── 2) 배경 소음 재기(2초) ──
+    micCalTime += dt;                             // 잰 시간 흘리기
+    if (micCalTime < 0) return;                   // ★ 음수 = 다시 재기 전 숨 고르기(재측정 안내를 읽고 조용해질 시간 — 이 동안은 표본도 안 모음)
+    micNoiseBuf.push(info.level);                 // 지금 소리 크기를 표본으로 모음
+    if (micPracNoteT <= 0) {                      // 안내("조금 시끄러웠어요")가 떠 있지 않을 때만
+      practiceMsg.textContent = "주변 소리를 재는 중… " + Math.max(1, Math.ceil(MIC_NOISE_SEC - micCalTime)); // 카운트다운(다른 게임 기준 재기와 같은 방식)
+    }
+    if (micCalTime < MIC_NOISE_SEC) return;       // 아직 재는 중
+    // 표본을 작은 순서로 세워 아래쪽 80%만 평균 — 재는 중에 헛기침·부스럭 소리가 한 번 끼어도 값이 덜 튑니다
+    const sorted = micNoiseBuf.slice().sort((a, b) => a - b); // 원본은 두고 복사본을 정렬
+    const useN = Math.max(1, Math.floor(sorted.length * 0.8)); // 아래쪽 80%가 몇 개인지(최소 1개)
+    let sum = 0;                                  // 평균 낼 합계 통
+    for (let i = 0; i < useN; i++) sum += sorted[i]; // 조용한 쪽 표본만 더함
+    const avg = sum / useN;                       // 배경 소음 후보
+    if (avg >= 55 && !micNoiseRetried) {          // 너무 시끄럽게 재졌으면(재는 중 말을 했을 때 등) — ★딱 한 번만 다시
+      micNoiseRetried = true;                     // 기회 사용(무한 반복 방지 — 정말 시끄러운 방이면 다음 값을 그대로 받아들임)
+      micCalTime = -1.5;                          // ★ 음수 = 1.5초 숨 고른 뒤 다시 재기(조용해질 틈을 주고 나서 표본을 모아야 재측정이 의미 있음)
+      micNoiseBuf = [];                           // 표본도 새로
+      practiceMsg.textContent = "조금 시끄러웠어요 — 조용히 한 번만 더 잴게요"; // 왜 다시 재는지 안내
+      micPracNoteT = 1.5;                         // ★검증 확정: 이 보호가 없으면 다음 프레임의 카운트다운이 안내를 1프레임 만에 덮었음
+      return;
+    }
+    micNoise = Math.round(avg);                   // 배경 소음 확정(시끄러운 방이면 그 값 그대로 — 문턱이 그 위로 잡히니 괜찮아요. 스펙 §2 "소음 적응")
+    micCalPhase = "cough";                        // 다음 단계 = 기침 재기
+    micCalTime = 0;                               // 시간 0부터
+    // ★ 연습용 "관대 문턱": 아직 내 기침 세기를 모르니, 배경 소음 바로 위면 일단 다 들어보고
+    //   "기침답게 짧게 터졌는가"(소리 모양)만 봅니다 — 지난 테스트처럼 작은 기침이 고정 문턱(65)에 막히지 않게
+    setCoughThresholds({
+      onset: Math.max(micNoise + 8, 18),          // 폭발 시작 — 배경 소음 바로 위
+      end: Math.max(micNoise + 4, 14),            // 폭발 끝 — 그보다 조금 아래
+      peakMin: Math.max(micNoise + 12, 22),       // 인정선 — 배경 소음보다 확실히 큰 소리면 통과
+    });
+    practiceGuide.innerHTML = STAGES[8].guide;    // 안내를 기침 문구("이제 콜록! 하고 시원하게…")로 교체
+    practiceMsg.textContent = "콜록! — " + COUGH_PRAC_REPS + "번, 천천히 본인 속도로"; // 진행 안내
+    micPracNoteT = 1.5;                           // ★검증 확정: 보호가 없으면 다음 프레임의 "N번 남았어요"가 바로 덮어
+                                                  //   "천천히, 본인 속도로"(재활 게임의 핵심 당부)가 화면에 못 나왔음
+    return;
+  }
+
+  // ── 3) 기침 2번 해보기 (micCalPhase === "cough") ──
+  if (cough) {                                    // 기침이 인정됐다면!
+    coughPeaks.push(cough.peak);                  // 그 세기(최고점)를 기록해 두고
+    for (let i = 0; i < practiceDots.length; i++) { // 동그라미를 인정된 만큼 채움
+      practiceDots[i].textContent = i < coughPeaks.length ? "●" : "○"; // 채운/빈 동그라미
+      practiceDots[i].classList.toggle("done", i < coughPeaks.length); // 연두색 표시도 같이
+    }
+    if (coughPeaks.length >= COUGH_PRAC_REPS) {   // 다 채웠다! → 나의 기준 확정
+      micCoughMax = 0;                            // 가장 컸던 기침 찾기(0부터)
+      for (let i = 0; i < coughPeaks.length; i++) micCoughMax = Math.max(micCoughMax, coughPeaks[i]); // 최고점 고르기
+      coughReady = true;                          // 캘리브레이션 완료(이제야 "바로 시작"이 열림 — 중간 이탈 시엔 잠김 유지)
+      micCalPhase = "done";                       // 연습 판정도 여기서 끝
+      applyCoughCalib();                          // ★ 잰 값으로 판정 문턱을 "내 기준"으로 + 금색 눈금(인정선) 자리 잡기
+      applyMeters();                              // 금색 눈금이 바로 보이게 표시 갱신
+      gameStartBtn.disabled = false;              // "게임 시작" 버튼 켜기
+      practiceMsg.textContent = "참 잘했어요! 👏 (나의 기침 세기: " + micCoughMax + " · 배경 소음: " + micNoise + ")"; // 잰 값 알려주기(다른 게임들과 같은 방식)
+      saveBaseline();                             // ★ 잰 기준을 브라우저에 저장(§16.1 — 다음엔 연습 없이 "바로 시작")
+    } else {                                      // 아직 남았으면
+      practiceMsg.textContent = "잘했어요! 콜록! " + (COUGH_PRAC_REPS - coughPeaks.length) + "번만 더!"; // 응원 문구
+      micPracNoteT = 1.5;                         // 응원이 1.5초는 보이게(아래 진행 문구가 바로 덮지 않게)
+    }
+    return;
+  }
+  if (rej) {                                      // 소리는 났는데 기침으로 안 셌다면 — 이유를 부드럽게(게임 화면과 같은 말투)
+    practiceMsg.textContent = rej.reason === "long" ? "말소리 같았어요 — 짧게 콜록! 해보세요"
+      : rej.reason === "weak" ? "소리가 조금 작았어요 — 조금만 더 시원하게!"
+      : rej.reason === "rest" ? "좋아요, 잠깐 쉬었다가 한 번 더 콜록!" // 디바운스 = 연달아 기침하지 말라는 임상 안전 안내(스펙 §5)
+      : "짧은 소리였어요 — 콜록! 하고 해보세요";   // "short" = 딸깍 잡음
+    micPracNoteT = 1.5;                           // 1.5초 뒤 진행 문구로 복귀
+    return;
+  }
+  if (micPracNoteT <= 0) {                        // 칭찬·안내가 없을 때는 진행 문구 유지
+    practiceMsg.textContent = "콜록! — " + (COUGH_PRAC_REPS - coughPeaks.length) + "번 남았어요"; // 몇 번 남았는지
+  }
+}
+
 function updateTonguePractice() {
   if (screen !== "practice" || currentStage !== 5) return; // 아이스크림 핥기 연습 화면에서만 동작
   const ratio = tongueScan ? tongueScan.ratio : 0;         // 지금 입 안이 혀로 얼마나 찼나
@@ -1691,6 +2527,16 @@ function updateStatus() {
 
 // ── 게임 화면 그리기 ──
 function drawGame() {
+  if (currentStage === 9) {                       // ═ 떠먹여주기(스테이지 10, 마지막)라면 — 배경을 칠하지 않음(밑의 카메라에 내 얼굴이 그대로 보이게) ═
+    ctx.clearRect(0, 0, canvas.width, canvas.height); // 지난 프레임 그림만 지움(투명 캔버스 — 뽀뽀 하트와 같은 방식)
+    // ★완료 카드 뒤에서도 피날레(빈 그릇·폭죽)가 계속 보이게 "clear"에서도 그립니다
+    //   (이 줄을 game만으로 두면 카드가 뜨는 순간 화면이 통째로 투명해집니다 — 검증 지적)
+    if (screen !== "game" && screen !== "clear") return; // 연습 화면 등에서는 투명 그대로
+    drawFeedingArm(ctx, canvas.width, canvas.height, mouthOnPanel(), feedFaceH); // ★팔+숟가락(스펙 6단계 — 입 위치를 따라 다가옴). 글자보다 먼저 = 글자가 위에 오게
+    drawFeedingHud(ctx, canvas.width, canvas.height, screen === "game"); // 표시줄·글자는 게임 중에만(완료 화면에서는 카드가 안내를 담당)
+    return;                                       // 아래 다른 스테이지 그리기는 건너뜀
+  }
+
   if (currentStage === 2) {                       // ═ 뽀뽀 하트(스테이지 3)라면 — 배경을 칠하지 않음(밑의 카메라가 그대로 보이게) ═
     ctx.clearRect(0, 0, canvas.width, canvas.height); // 지난 프레임 그림만 지움(투명 캔버스)
     if (screen !== "game" && screen !== "clear") return; // 게임 중 + 완료 카드 뒤에서만 그림(연습 때는 투명 그대로)
@@ -1889,6 +2735,189 @@ function drawGame() {
       drawFitCenter(ctx, "혀를 앞으로 빼지 말고,", canvas.width / 2, canvas.height - 54, 23, "#6b4a2a", canvas.width - 24, false); // 윗줄
       drawFitCenter(ctx, "혀끝을 왼쪽·오른쪽 입꼬리에 콕 대보세요", canvas.width / 2, canvas.height - 26, 23, "#6b4a2a", canvas.width - 24, false); // 아랫줄(핵심 동작)
     }
+    return;                                       // 아래 줄다리기·계단 그리기는 건너뜀
+  }
+
+  if (currentStage === 8) {                       // ═ 기침 볼링(스테이지 9)이라면 ═
+    drawBowlingScene(ctx, canvas.width, canvas.height); // ★ 볼링장 장면 전체(배경 + 핀 10개 + 공 + 스트라이크 문구 — 스펙 5단계)
+    if (screen !== "game") return;                // 글자는 게임 중에만(연습 화면에서는 핀이 서 있는 장면만 비침)
+
+    ctx.textAlign = "center";                     // 글자를 가로 가운데 기준으로 쓰기
+
+    // ① 제목 + 남은 핀 — 어두운 뒷벽 위라서 "흰 글자 + 어두운 테두리"로(러너 아래 안내에서 확정된 방식)
+    ctx.strokeStyle = "rgba(20, 26, 44, 0.9)";    // 어두운 남색 테두리
+    ctx.lineWidth = 6;                            // 테두리 두께
+    drawFitCenter(ctx, "🎳 기침 볼링", canvas.width / 2, 44, 30, "#ffffff", canvas.width - 28, true);
+    const bwl = getBowlingInfo();                 // 핀·공 상태 읽기(프레임·남은 핀·문구가 떠 있는지)
+    const hudLine = bwl.victory ? "3 프레임 모두 완료!" // 진행 상황 한 줄(스펙 §3 — 현재 프레임 + 남은 핀)
+      : "프레임 " + bwl.frame + " / 3 · " + (bwl.standing > 0 ? "남은 핀 " + bwl.standing + "개" : "다 쓰러졌어요!");
+    drawFitCenter(ctx, hudLine, canvas.width / 2, 78, 24, "#ffd54f", canvas.width - 28, true);
+
+    // ② 기침 판정 결과 — 인정되면 세기 등급(스펙 4단계), 안 됐으면 왜인지(사용자 확정 2026-08-05)
+    //    ★ 5단계부터 흰 판을 치우고 뒷벽 위에 바로 씀 — 레인·핀이 화면의 주인공이 되도록(소리 막대는 아래 ③의 슬림형으로)
+    const info = getMicInfo();                    // 마이크 상태·소리 크기 읽기
+    const msgY = Math.max(150, canvas.height * 0.30); // 뒷벽 자리(제목 44·남은 핀 78과 안 겹치게 하한 150)
+    if (!info.ready) {                            // ⓪ 마이크가 아직 준비 안 됐으면: 이유와 할 일만 크게
+      drawFitCenter(ctx, info.denied ? "마이크가 막혀 있어요" : info.failed ? "마이크를 찾을 수 없어요" : "마이크 준비 중…",
+        canvas.width / 2, msgY, 30, "#ffc078", canvas.width - 40, true); // 무슨 일인지(어두운 벽 위라 밝은 주황)
+      drawFitCenter(ctx, info.denied ? "주소창 오른쪽 🎤 아이콘에서 「허용」 후 새로고침" : "잠시만 기다려 주세요",
+        canvas.width / 2, msgY + 38, 20, "#e9ecef", canvas.width - 40, false); // 어떻게 하면 되는지(밝은 회색)
+    } else if (!bwl.celebrating && !bwl.victory && coughPopT > 0) { // ⓐ 방금 기침이 인정됐다면 — 세기 등급 표시(★클리어 축하 중엔 표시 안 함 — 게임 끝)
+                                                  //   (★"스트라이크!" 문구가 떠 있는 동안은 양보 — 큰 글자 두 개가 포개지지 않게)
+      const lv = coughPopInfo ? coughPopInfo.lv : 2; // 등급(1=살살/2=보통/3=세게. 혹시 정보가 없으면 보통으로)
+      const lvText = lv >= 3 ? "콜록! 세게!!" : lv === 2 ? "콜록! 보통!" : "콜록! 살살"; // 등급별 문구(느낌표도 등급 따라)
+      const lvColor = lv >= 3 ? "#f59f00" : lv === 2 ? "#e8590c" : "#2f9e44"; // 세게=금색(보상 색) / 보통=주황 / 살살=초록
+      const lvSize = lv >= 3 ? 50 : lv === 2 ? 44 : 40; // 세게일수록 글자도 크게("더 세게 해볼까" 동기부여 — 임상 목표)
+      ctx.strokeStyle = "rgba(255,255,255,0.95)"; // 흰 테두리로 또렷하게(어두운 벽 위에서도)
+      ctx.lineWidth = 8;
+      drawFitCenter(ctx, lvText, canvas.width / 2, msgY, lvSize, lvColor, canvas.width - 32, true);
+      ctx.lineWidth = 6;
+      if (coughPopInfo && msgY + 36 < canvas.height - 120) { // 자리가 있을 때만 한 줄 더(아래 소리 막대·안내와 안 겹치게)
+        drawFitCenter(ctx, coughPopInfo.n + "번째 · 세기 " + coughPopInfo.peak,
+          canvas.width / 2, msgY + 36, 24, "#ffe8c2", canvas.width - 32, false); // 어두운 벽 위라 밝은 미색
+      }
+    } else if (!bwl.celebrating && !bwl.victory && rejectPopT > 0) { // ⓑ 소리는 났는데 기침으로 안 셌다면 이유를 부드럽게(★클리어 축하 중엔 남은 안내도 조용히 — 검증 확정)
+      const rejMsg = rejectPopKind === "long" ? "말소리 같아요 — 짧게 콜록! 해보세요"
+        : rejectPopKind === "weak" ? "소리가 조금 작았어요 — 더 시원하게!"
+        : rejectPopKind === "rest" ? "잠깐 쉬었다 다시 해요"   // 디바운스 = 연달아 기침하지 말라는 임상 안전 안내이기도 해요(스펙 §5)
+        : rejectPopKind === "restframe" ? "지금은 쉬는 시간이에요 — 천천히 쉬어요 🍵" // 프레임 사이 쉬는 중의 기침(스펙 6단계)
+        : "짧은 소리였어요 — 콜록! 하고 해보세요";              // "short" = 딸깍 잡음
+      ctx.strokeStyle = "rgba(255,255,255,0.95)"; // 흰 테두리
+      ctx.lineWidth = 6;
+      drawFitCenter(ctx, rejMsg, canvas.width / 2, msgY, 26, "#ffd8a8", canvas.width - 32, false); // 어두운 벽 위라 밝은 살구색(잔잔한 안내 톤)
+    }
+
+    // ③ 소리 크기 슬림 막대 — 왼쪽 값 상자와 같은 정보를 게임 쪽에서도 흘끗 볼 수 있게(스펙 §3 "소리 크기 실시간 표시")
+    //    ★ 1~4단계의 큰 흰 판을 이걸로 교체 — 레인·핀을 가리지 않는 크기로 아래에 붙임
+    if (info.ready) {                             // 마이크가 켜져 있을 때만
+      const bw2 = Math.min(canvas.width - 60, 380); // 막대 폭
+      const bx2 = canvas.width / 2 - bw2 / 2;     // 왼쪽 자리
+      const by2 = canvas.height - 92;             // 아래 안내 바로 위
+      ctx.fillStyle = "rgba(255,255,255,0.45)";   // 반투명 틀(어프로치 바닥 위)
+      ctx.beginPath();
+      ctx.roundRect(bx2, by2, bw2, 14, 7);
+      ctx.fill();
+      const lw2 = Math.max(4, (bw2 * Math.min(100, info.level)) / 100); // 지금 소리만큼 채우기
+      ctx.fillStyle = info.level >= 70 ? "#e8590c" : info.level >= 40 ? "#f0a500" : "#2f9e44"; // 클수록 진한 색
+      ctx.beginPath();
+      ctx.roundRect(bx2, by2, lw2, 14, 7);
+      ctx.fill();
+      const pk2 = bx2 + (bw2 * Math.min(100, info.peak)) / 100; // "가장 컸던 소리" 눈금(흰색)
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(pk2 - 1.5, by2 - 4, 3, 22);
+      const th2 = bx2 + (bw2 * Math.min(100, info.peakMin)) / 100; // 기침 "인정선" 눈금(금색 — 값 상자와 같은 뜻)
+      ctx.fillStyle = "#f59f00";
+      ctx.fillRect(th2 - 1.5, by2 - 4, 3, 22);
+    }
+
+    // ④ 아래 안내 — 이번 단계에서 무엇을 해보면 되는지(어프로치 나무색 위라 어두운 글자)
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";    // 흰 테두리로 되돌리기
+    ctx.lineWidth = 6;
+    drawFitCenter(ctx, "준비되면 짧게 콜록! — 세게 할수록 핀이 많이 쓰러져요",
+      canvas.width / 2, canvas.height - 30, 22, "#5a3c1c", canvas.width - 24, false); // 세기 = 핀 개수(살살 3~4 / 보통 6~7 / 세게 전부)
+    return;                                       // 아래 다른 스테이지 그리기는 건너뜀
+  }
+
+  if (currentStage === 7) {                       // ═ 점프! 숙여! 러너(스테이지 8)라면 ═
+    if (screen !== "game" && screen !== "clear") { // 연습 등 게임이 아닌 화면에는
+      drawRunnerBg(ctx, canvas.width, canvas.height); // 배경만 뒤에 비침
+      return;                                     // 글자는 안 그림
+    }
+    drawRunnerGame(ctx, canvas.width, canvas.height); // 달리는 장면 전체(배경+장식+장애물+골인 깃발+꼬마+폭죽 — 스펙 6단계)
+    if (screen !== "game") return;                // 완료 카드 뒤에서는 장면(폭죽)만 계속 — 글자는 게임 중에만
+
+    ctx.textAlign = "center";                     // 글자를 가로 가운데 기준으로 쓰기
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";    // 글자 뒤 흰 테두리(하늘색 위에서도 또렷하게)
+    ctx.lineWidth = 6;                            // 테두리 두께
+
+    // ① 제목 + ①-2 진행 표시 "3 / 10"(사용자 확정 2026-08-05: 숫자 방식 — 스펙 6단계)
+    //   ★ 진행 숫자의 폭을 먼저 실측해서, 제목이 숫자 자리를 침범하지 않게 제목 폭을 줄임
+    //     (검증 확정: 같은 y=56 줄이라 좁은 분할 화면(캔버스 폭 480px 이하)에서 글자가 포개졌음)
+    const rs = getRunnerState();                  // 달리기 상태(지난 개수·전체 개수·앞 장애물 종류 — 아래 안내에서도 씀)
+    const progTxt = Math.min(rs.stops, rs.total) + " / " + rs.total; // 지난 개수 / 전체 개수
+    ctx.font = "bold 26px 'Malgun Gothic', sans-serif"; // 진행 숫자 글꼴(제목보다 살짝 작게)
+    const progW = ctx.measureText(progTxt).width; // 진행 숫자가 차지할 폭 실측
+    drawFitCenter(ctx, "🏃 점프! 숙여! 러너", canvas.width / 2, 56, 34, "#1d4f9c",
+      canvas.width - 2 * (progW + 44), true);     // 제목(좌우로 숫자 자리+여백만큼 비워 두고, 넘치면 자동 축소)
+    ctx.textAlign = "right";                      // 진행 숫자는 오른쪽 위 구석에 붙여 쓰기
+    ctx.font = "bold 26px 'Malgun Gothic', sans-serif"; // 글꼴 다시 지정(drawFitCenter가 바꿨을 수 있어서)
+    ctx.strokeText(progTxt, canvas.width - 16, 56); // 흰 테두리 먼저
+    ctx.fillStyle = "#1d4f9c";                    // 제목과 같은 진한 파랑
+    ctx.fillText(progTxt, canvas.width - 16, 56); // 본 글자
+    ctx.textAlign = "center";                     // 글자 기준을 가운데로 되돌리기
+
+    // ①-3 골인 축하 글자 — 폭죽과 함께 3초 동안(완료 카드가 뜨기 전까지 — 스펙 6단계)
+    if (isRunnerDone()) {                         // 깃대 앞에 도착해 축하 중이라면
+      ctx.lineWidth = 8;                          // 테두리 도톰하게
+      drawFitCenter(ctx, "와~ 골인이에요!", canvas.width / 2, canvas.height * 0.38, 46, "#f59f00", canvas.width - 28, true); // 금색 큰 글자
+      ctx.lineWidth = 6;                          // 원래 두께로
+      drawFitCenter(ctx, "참 잘했어요! 👏", canvas.width / 2, canvas.height * 0.38 + 52, 30, "#1d4f9c", canvas.width - 24, true); // 칭찬 한 마디
+      return;                                     // 축하 중에는 판정 줄·동작 안내를 겹쳐 그리지 않음(시선이 축하에 모이게)
+    }
+
+    // ② 혀 판정 확인 줄(1단계 표시를 작게 유지 — 스펙 4단계에서 게임 판정과 연결되면 정식 표시로 바뀜)
+    const info = getUDInfo();                     // 모델 상태 읽기
+    let jTxt = "";                                // 이 줄에 쓸 글
+    let jColor = "#1d4f9c";                       // 기본 색: 진한 파랑
+    if (!info.ready) {                            // 모델이 아직 준비 안 됐으면(★ready 먼저 — 재시도 성공 후 옛 실패 표시가 남지 않게, 검증 확정)
+      jTxt = info.failed ? "⚠ 혀 모델을 못 불러왔어요 (인터넷 확인 후 F5)" : "혀 인식 모델 준비 중…"; // 상태 안내
+      jColor = "#e07b00";                         // 주황(안내 색)
+    } else if (!face.visible) {                   // 얼굴이 안 보이면
+      jTxt = "얼굴을 찾는 중…";                    // 다음 할 일 안내
+      jColor = "#e07b00";                         // 주황
+    } else if ((face.blend.jawOpen || 0) < UD_JAW_MIN) { // ★ 입을 다물고 있으면(판정을 받지 않는 상태 — 오작동 방지 게이트)
+      jTxt = "입을 아~ 벌리면 혀를 봐요";          // 왜 반응이 없는지 그대로 알려줌(다문 채 나온 판정은 무시됨)
+      jColor = "#1d4f9c";                         // 잔잔한 파랑(달리는 중엔 다물고 있어도 정상이라 나무라는 톤 아님)
+    } else {                                      // 입을 벌리고 정상 동작 중이면 판정을 작게 표시
+      const d = udDir();                          // 최종 판정(+1 위 / 0 중립 / −1 아래)
+      jTxt = "혀 판정: " + (d > 0 ? "👆 위" : d < 0 ? "👇 아래" : "중립"); // 지금 판정
+      jColor = d !== 0 ? "#1b7f3b" : "#1d4f9c";   // 위/아래면 초록(눈에 띄게)
+    }
+    drawFitCenter(ctx, jTxt, canvas.width / 2, 96, 24, jColor, canvas.width - 24, true); // 제목 아래 작게
+
+    // ③ 멈췄을 때 안내 — 어떤 혀 동작을 하면 되는지 항상 크게 보여줌(사용자 확정 2026-08-04: "항상 동작 안내" 방식)
+    //   자세 문구까지 정확히 적는 이유 = ★"안내 문구가 곧 인식률"(§17.3 교훈 — 자세가 다르면 모델 인식도 흔들림)
+    if (rs.mode === "wait") {                     // 장애물 앞에서 멈춰 혀 동작을 기다리는 중이면(rs는 위 진행 표시에서 이미 읽음)
+      const isJump = rs.kind === "jump";          // 앞 장애물이 가시(점프)인지 벽돌담(숙이기)인지
+      const pw2 = Math.min(canvas.width - 32, 500); // 안내 판 폭(좁은 화면이면 화면에 맞게 줄임)
+      const py2 = Math.max(150, canvas.height * 0.30); // 안내 글 기준 높이(★낮은 창 클램프 — 검증 확정: 판 윗변(py2−44)이
+                                                  //   y=96의 "혀 판정" 상태 줄을 덮어 글자가 잘린 듯 보였음. 150이면 윗변 106)
+      // 셋째 줄(상황 안내) 고르기 — ① 방금 틀렸으면 "반대예요" ② 오답 잠금 중 혀가 아직 위/아래에 머물러 있으면 "가운데로"
+      //   ★두 안내가 겹치는 상황(틀린 방향을 계속 대고 있는 중)에서는 한 문장으로 합침(다듬기 — 검증 지적:
+      //     "반대예요" 2.4초가 "가운데로" 안내를 가려, 왜 다시 판정이 안 되는지 알 수 없었음)
+      let line3 = null;                           // 셋째 줄 문구(없으면 두 줄짜리 판)
+      let line3Color = "#c2452d";                 // 기본 색("반대예요" 안내용 붉은 갈색)
+      const stuck = !udArmed && face.visible && (face.blend.jawOpen || 0) >= UD_JAW_MIN && udDir() !== 0; // 잠긴 채 혀가 위/아래에 머물러 있나
+      if (runnerHintT > 0) {                      // 방금 반대 방향을 했다면(꼬마는 갸우뚱 중)
+        line3 = stuck                             // 그 혀를 아직 그대로 대고 있다면 되돌리는 방법까지 한 줄에
+          ? (isJump ? "가운데로 돌렸다가 위로!" : "가운데로 돌렸다가 아래로!") // 짧게(좁은 화면에서 글자가 판을 넘지 않게 — 검증 지적)
+          : (isJump ? "앗! 반대예요~ 위로 올려 볼까요?" : "앗! 반대예요~ 아래로 내려 볼까요?"); // 나무라지 않는 말투(스펙 §5)
+      } else if (stuck) {                         // 안내가 지난 뒤에도 혀가 그대로 머물러 있다면
+        line3 = "먼저 혀를 가운데로 살짝 되돌려 주세요";        // 가운데를 거쳐야 판정이 열림(오답 잠금 안내)
+        line3Color = "#946200";                   // 잔잔한 갈색(놀라게 하지 않는 안내 톤)
+      }
+      const ph2 = line3 ? 136 : 104;              // 판 높이(셋째 줄이 있으면 한 줄만큼 큼)
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)"; // ★ 글 뒤 흰 반투명 판(3단계 검증 확정 — 벽돌담 위에서도 읽히게)
+      ctx.beginPath();
+      ctx.roundRect(canvas.width / 2 - pw2 / 2, py2 - 44, pw2, ph2, 18); // 글을 덮는 둥근 판
+      ctx.fill();
+      ctx.lineWidth = 8;                          // 테두리 도톰하게
+      drawFitCenter(ctx, isJump ? "가시가 있어요! 혀를 ☝ 위로!" : "천장이 낮아요! 혀를 👇 아래로!",
+        canvas.width / 2, py2, 38, isJump ? "#b45f00" : "#1d4f9c", pw2 - 36, true); // 무엇을 할지 크게(점프=진한 주황, 숙이기=파랑
+                                                  //   — ★검증 확정: 밝은 주황 #e07b00은 흰 판 위에서 대비 3:1 미달로 흐릿했음)
+      ctx.lineWidth = 6;                          // 원래 두께로
+      drawFitCenter(ctx, isJump ? "입을 아~ 벌리고 혀끝을 입천장에 콕!" : "입을 아~ 벌리고 혀끝을 아래로 쭉!",
+        canvas.width / 2, py2 + 38, 22, "#555555", pw2 - 36, false); // 정확한 자세 문구(인식률을 좌우함)
+      if (line3) {                                // 셋째 줄이 있으면
+        drawFitCenter(ctx, line3, canvas.width / 2, py2 + 72, 22, line3Color, pw2 - 36, false); // 상황 안내 한 줄 더
+      }
+    }
+
+    // ④ 아래 안내 — 이번 단계에서 무엇을 확인하면 되는지
+    ctx.strokeStyle = "rgba(70, 40, 15, 0.9)";    // ★ 이 줄만 어두운 테두리 — 흰 테두리+흰 글자면 한글 속공간이 메워져 뭉개짐(검증 지적 반영)
+    drawFitCenter(ctx, "혀를 위로 하면 점프, 아래로 하면 숙여서 지나가요",
+      canvas.width / 2, canvas.height - 32, 23, "#ffffff", canvas.width - 24, false); // 흙 위라 흰 글자 + 어두운 테두리
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";    // 테두리 색 원래대로(다음 그림에 영향 없게)
     return;                                       // 아래 줄다리기·계단 그리기는 건너뜀
   }
 

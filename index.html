@@ -109,10 +109,54 @@
           </div>
         </div>
 
-        <!-- 카드 8: 아직 준비 중(잠김) — 다음 미니게임 자리 -->
-        <div class="stage-card locked">              <!-- 잠긴 카드 -->
-          <span class="card-lock">🔒</span>          <!-- 자물쇠 그림 -->
-          <div class="card-title"><b>준비 중</b><small>다음 게임</small></div>
+        <!-- 카드 8: 점프! 숙여! 러너(혀 위아래) — 픽셀 하늘+초록 언덕 테마(사용자 확정) -->
+        <div class="stage-card" id="card-stage8">
+          <span class="card-ud-up">⬆</span>          <!-- 표지 그림: 위 화살표(혀를 위로 = 점프) -->
+          <span class="card-udtongue">👅</span>       <!-- 표지 그림: 혀(혀를 위아래로 움직인다는 표시) -->
+          <span class="card-ud-down">⬇</span>        <!-- 표지 그림: 아래 화살표(혀를 아래로 = 숙이기) -->
+          <span class="card-runner">🏃</span>         <!-- 표지 그림: 달리는 사람(러너 게임이라는 표시) -->
+          <div class="card-hill8 h1"></div>           <!-- 표지 그림: 초록 언덕 1(뒤 배경) — ★카드1의 .card-hill과 다른 이름(스타일 충돌 방지, 검증 확정) -->
+          <div class="card-hill8 h2"></div>           <!-- 표지 그림: 초록 언덕 2 -->
+          <div class="card-ground8"></div>            <!-- 표지 그림: 픽셀 땅(잔디+흙) -->
+          <span class="card-badge" id="stage8-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                    <!-- 카드 아래 제목 띠 -->
+            <b>8. 점프! 숙여! 러너</b>                 <!-- 스테이지 이름 -->
+            <small>혀 위아래 · 폴짝 🏃</small>         <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 9: 기침 볼링(기침하기) — 나무 레인 + 핀 10개 테마(사용자 확정)
+             ★이 게임만 카메라가 아니라 "마이크(소리)"로 판정합니다 -->
+        <div class="stage-card" id="card-stage9">
+          <div class="card-pins9">                   <!-- 표지 그림: 흰 볼링 핀 10개(뒤에서부터 4·3·2·1줄 = 삼각 배치) -->
+            <div class="pinrow9"><i></i><i></i><i></i><i></i></div> <!-- 맨 뒷줄 4개 -->
+            <div class="pinrow9"><i></i><i></i><i></i></div>        <!-- 셋째 줄 3개 -->
+            <div class="pinrow9"><i></i><i></i></div>               <!-- 둘째 줄 2개 -->
+            <div class="pinrow9"><i></i></div>                      <!-- 맨 앞 1개 -->
+          </div>
+          <div class="card-lane9"></div>             <!-- 표지 그림: 갈색 나무 레인(양옆 짙은 선 = 홈통) -->
+          <span class="card-ball9"></span>           <!-- 표지 그림: 검은 볼링공 -->
+          <span class="card-badge" id="stage9-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                   <!-- 카드 아래 제목 띠 -->
+            <b>9. 기침 볼링</b>                       <!-- 스테이지 이름 -->
+            <small>기침 · 쾅! 🎳</small>              <!-- 어떤 운동인지 -->
+          </div>
+        </div>
+
+        <!-- 카드 10: 떠먹여주기(안전한 삼킴) — 김 나는 죽 한 그릇 테마(사용자 확정 2026-08-07)
+             ★마지막 스테이지입니다. 1~9에서 따로 익힌 동작을 하나의 삼킴 순서로 합치는 마무리라
+             뒤에 잠긴 카드를 더 두지 않습니다(총 10장으로 끝) -->
+        <div class="stage-card" id="card-stage10">
+          <span class="card-steam10 s1"></span>      <!-- 표지 그림: 모락모락 김 1(왼쪽) -->
+          <span class="card-steam10 s2"></span>      <!-- 표지 그림: 모락모락 김 2(가운데, 가장 높이) -->
+          <span class="card-steam10 s3"></span>      <!-- 표지 그림: 모락모락 김 3(오른쪽) -->
+          <div class="card-bowl10"></div>            <!-- 표지 그림: 하얀 죽 그릇(안에 담긴 죽까지) -->
+          <div class="card-spoon10"></div>           <!-- 표지 그림: 오른쪽에서 들어오는 숟가락(게임 구도와 같은 방향) -->
+          <span class="card-badge" id="stage10-badge" hidden>✅ 완료!</span> <!-- 클리어 표시 -->
+          <div class="card-title">                   <!-- 카드 아래 제목 띠 -->
+            <b>10. 떠먹여주기</b>                     <!-- 스테이지 이름 -->
+            <small>안전한 삼킴 · 한 술 🥄</small>     <!-- 어떤 운동인지 -->
+          </div>
         </div>
       </div>
 
@@ -200,6 +244,24 @@
         <div class="lr-row" id="lr-state">중앙</div> <!-- 지금 혀가 어느 쪽인지(스펙 3단계에서 판정과 연결) -->
       </div>
 
+      <!-- 혀 위아래 판정 표시(스테이지8 러너용): 모델 판정 + 확신도 (스펙 1단계 = 판정부터 눈으로 확인) -->
+      <div id="ud-meter">                           <!-- 혀 위아래 값 상자 -->
+        <div class="lr-row">혀 위아래 👅 <span id="ud-state">중립</span></div> <!-- 다수결까지 거친 최종 판정(게임이 실제로 쓰는 값) -->
+        <div class="lr-row lr-small">확신 <span id="ud-conf">0</span>% · 원본 <span id="ud-crop">0</span>px · 입 <span id="ud-jaw">0.00</span></div> <!-- 모델 확신도·크롭 원본 크기(작으면 흐림 = 카메라 거리 안내용)·입 벌림 -->
+        <div class="lr-row lr-small" id="ud-msg">모델 준비 중…</div> <!-- 모델이 방금 말한 원문(up/down/… — 진단 참고용) -->
+      </div>
+
+      <!-- 마이크 소리 크기 표시(스테이지9 기침 볼링용): 0~100 숫자 + 채워지는 막대 (스펙 1단계 = 소리부터 눈으로 확인) -->
+      <div id="mic-meter">                          <!-- 마이크 게이지 전체 상자 -->
+        <div id="mic-label">소리 🎤 <span id="mic-value">0</span></div> <!-- "소리 42" 숫자 표시(0~100점) -->
+        <div id="mic-bar">                          <!-- 게이지의 빈 틀(회색 막대) -->
+          <div id="mic-fill"></div>                 <!-- 소리 크기만큼 채워지는 부분(JS가 너비·색을 조절) -->
+          <div id="mic-peak"></div>                 <!-- 최근 가장 컸던 소리 자리에 서는 흰 눈금(기침한 순간을 눈으로 보라고) -->
+          <div id="mic-thr" hidden></div>           <!-- 기침 "인정선" — 캘리브레이션(스펙 3단계) 후 내 기준(내 기침 세기의 50%) 위치에 금색으로 나타남 -->
+        </div>
+        <div class="lr-row lr-small" id="mic-msg">마이크 준비 전</div> <!-- 마이크 상태·원본 값(진단 참고용) -->
+      </div>
+
       <div id="face-status">                        <!-- 얼굴 인식 상태 표시줄 -->
         <span id="face-dot">●</span>                <!-- 상태 점: 초록=인식됨 / 회색=못 찾음 -->
         <span id="face-text">얼굴을 찾는 중…</span>  <!-- 상태 글자 -->
@@ -231,6 +293,10 @@
         <p class="practice-guide" id="clear-msg">토끼가 달에 도착했어요!</p> <!-- 축하 문구(JS가 스테이지에 맞게 바꿈) -->
         <p id="clear-stats"></p>                    <!-- 이번 판 기록(JS가 채움: 입 벌리기 N회 등) -->
         <p id="clear-total"></p>                    <!-- 지금까지 쌓인 누적 기록(JS가 채움: 지금까지 3판 · 입 벌리기 60회) -->
+        <!-- ★스테이지10(떠먹여주기) 전용 안내 상자 — 스펙이 "생략 금지"로 못박은 임상 메시지 자리.
+             이 게임의 목적이 "방금 한 순서가 실제 안전한 삼킴법임을 알려주는 것"이라 눈에 띄게 둡니다.
+             다른 스테이지에서는 startRun이 숨깁니다 -->
+        <p id="clear-tip" hidden></p>
         <button id="retry-btn" class="big-btn">🔁 다시 하기</button> <!-- 처음부터 다시 -->
         <button id="map-btn" class="big-btn">🏠 카드 고르기로</button> <!-- 스테이지 선택 화면으로 -->
       </div>
@@ -239,6 +305,8 @@
   </main>
 
   <!-- JS 시작점. type="module" = 파일을 나눠서(import) 쓸 수 있는 방식 -->
+  <!-- tfjs 라이브러리(전역 tf) — 스테이지8 러너의 혀 위아래 모델이 씀. 옛 3D판에서 검증된 것과 같은 4.22.0 버전 -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

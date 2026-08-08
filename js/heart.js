@@ -111,8 +111,12 @@ export function isHeartWon() {
 }
 
 // ── 이번 판 기록 알려주기(완료 카드에 쓸 재활량 데이터) ──
+// ★ 예전에는 hearts에 항상 3(TOTAL_HEARTS)을 넣었습니다. 완주했을 때만 부르니 결과는 같았지만,
+//   이제 "도중에 나갈 때"도 이걸 읽어 가므로(main.js savePartialRun) 지금까지 실제로 완성한 개수를 셉니다.
+//   heartSet은 축하(3초)가 끝나야 +1 되므로, 축하·폭죽 중이면 아직 안 더해진 1개를 여기서 보태 줍니다.
 export function getHeartRecord() {
-  return { hearts: TOTAL_HEARTS, totalTime: totalTime }; // 완성한 하트 수 + 총 그린 시간(초)
+  const done = heartSet + (mode === "draw" ? 0 : 1); // 완성한 하트 수(그리는 중 = 아직 이번 것 미완성)
+  return { hearts: done, totalTime: totalTime };  // 완성한 하트 수 + 총 그린 시간(초)
 }
 
 // ── 매 프레임 세트·완성 판정 갱신 (dt = 지난 프레임 이후 "실제" 시간(초) — main.js가 게임·완료 화면에서 호출) ──

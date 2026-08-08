@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════
 // puffer.js — 스테이지 4: 복어 로켓 (볼 부풀리기)의 "바닷속"을 담당하는 파일
-// 지금 단계(스펙 1~5단계): 모으기(유지 시간) → 풀면 발사(거리 = 유지 시간 비례) → 보물상자 골인 + 폭죽 축하까지 구현
+// 지금 단계(스펙 1~6단계 완성): 모으기(유지 시간) → 풀면 발사(거리 = 유지 시간 비례) → 스크롤 코스를 지나 보물상자 골인
+//   → ★상자 옆 모래로 스르르 내려앉아 폴짝폴짝 + 폭죽 축하(다듬기 B, 2026-08-08)
 // ═══════════════════════════════════════════════
 
 // ── 시합 규칙 수치 (테스트 후 조정 가능) ──
@@ -12,6 +13,7 @@ const COURSE_SCREENS = 3.2;     // ★ 코스 전체 길이 = 화면 가로의 3
 const FISH_R = 40;              // 복어 몸통 반지름(px) — 34에서 "조금만 더 키워달라" 사용자 요청으로 상향(2026-07-25)
 const DEBOUNCE_SEC = 0.5;       // 발사 직후 다시 모으기를 막는 시간(초) — 연속 오발사 방지(스펙 §6)
 const VICTORY_CLEAR_SEC = 3.0;  // 골인 축하(폭죽)가 시작된 뒤 완료 카드가 나오기까지(초) — 다른 스테이지와 같은 톤
+const LAND_SEC = 0.9;           // ★골인한 복어가 보물상자 옆 모래로 스르르 내려앉는 데 걸리는 시간(초) — 다듬기 B(2026-08-08)
 
 // 폭죽 불꽃 색깔 후보(스테이지1~3 폭죽과 같은 톤 — 터질 때마다 무작위로 골라 씀)
 const FW_COLORS = ["#ff6b6b", "#ffd93d", "#6bcb77", "#4d96ff", "#ff9f43", "#f368e0"];
@@ -243,20 +245,30 @@ function drawDecor(ctx, kind, x, groundY) {
 // ── 시합 장면 그리기: 보물상자 + 복어 + 폭죽 + HUD (hudOn = 글자·게이지도 그릴지 — 완료 카드 뒤에서는 끔) ──
 export function drawPufferGame(ctx, w, h, hudOn) {
   const camX = cameraX(w);                          // 카메라 위치(복어를 따라감 — 배경·상자가 뒤로 흐름)
+  const groundY = h * 0.88;                         // 모래 바닥 높이 — 보물상자도 복어도 이 선 위에 놓입니다(한 곳에서 정해야 둘이 어긋나지 않음)
 
   // ① 보물상자(골인 지점, 사용자 확정) — 세계 좌표 코스 끝에 있어서 약 80%를 지나야 화면에 나타남(사용자 요청)
   const chestSx = chestWorldX(w) - camX;            // 상자의 화면 위치
   if (chestSx < w + 80) {                           // 화면(오른쪽 조금 밖 포함)에 들어왔을 때만 그림
-    drawChest(ctx, chestSx, h * 0.88, mode === "victory"); // 골인하면 뚜껑이 열리고 금빛이 뿜어짐
+    drawChest(ctx, chestSx, groundY, mode === "victory"); // 골인하면 뚜껑이 열리고 금빛이 뿜어짐
   }
 
   // ② 복어 위치·크기 계산
   const fx = fishWorldX(w) - camX;                  // 복어의 화면 위치(세계 위치 − 카메라. 처음엔 왼쪽, 날면 화면 38% 지점에 고정된 채 배경이 흐름)
-  let fy = h * 0.52 + Math.sin(elapsed * 1.6) * 6;  // 세로는 가운데쯤에서 둥실둥실
-  if (mode === "victory") fy -= Math.abs(Math.sin(modeTime * 5)) * 18; // 골인하면 기뻐서 폴짝폴짝
   const fill = holdTime / HOLD_CAP_SEC;             // 모은 정도(0~1)
   const scale = 1 + 0.55 * fill;                    // 모을수록 복어가 커짐(최대 1.55배 — "모으는 중" 연출)
-  drawFish(ctx, fx, fy, FISH_R * scale, fill);      // 복어 그리기(모은 정도에 따라 가시도 서고 볼도 발개짐)
+  const fr = FISH_R * scale;                        // 지금 그릴 복어의 반지름(내려앉을 높이 계산에도 씀)
+  let fy = h * 0.52 + Math.sin(elapsed * 1.6) * 6;  // 세로는 가운데쯤에서 둥실둥실
+  if (mode === "victory") {                         // ── ★골인 마무리: 허공에 뜬 채로 끝나지 않고 보물상자 옆 모래로 내려앉음(다듬기 B — 2026-08-08) ──
+    const landY = groundY - fr * 0.75;              // 내려앉을 자리 = 몸 아래쪽이 모래에 살짝 묻히는 높이(상자와 나란히 앉은 모습)
+    const t = Math.min(1, modeTime / LAND_SEC);     // 내려앉는 진행률(0 = 골인한 순간, 1 = 다 내려앉음)
+    const ease = 1 - (1 - t) * (1 - t) * (1 - t);   // 스르르 멈추는 곡선 — 바닥에 쿵 부딪히듯 보이지 않게(도착 순간 속도가 0)
+    fy = fy + (landY - fy) * ease;                  // 둥실둥실 떠 있던 자리 → 모래 위로 부드럽게
+    if (t >= 1) {                                   // 다 내려앉은 뒤에는
+      fy -= Math.abs(Math.sin((modeTime - LAND_SEC) * 5)) * 12; // 그 자리에서 폴짝폴짝 기뻐하기(허공에서 뛰던 18보다 작게 — 바닥을 딛는 느낌)
+    }
+  }
+  drawFish(ctx, fx, fy, fr, fill);                  // 복어 그리기(모은 정도에 따라 가시도 서고 볼도 발개짐)
 
   // ③ 쓩~ 이동 중이면 뒤로 물거품 꼬리
   if (glideT >= 0) {                                // 발사 이동 중이라면
@@ -265,7 +277,7 @@ export function drawPufferGame(ctx, w, h, hudOn) {
     for (let i = 1; i <= 5; i++) {                  // 꼬리 거품 5개
       ctx.globalAlpha = 0.5 - i * 0.08;             // 뒤로 갈수록 옅게
       ctx.beginPath();                              // 그리기 시작
-      ctx.arc(fx - FISH_R * scale - i * 16, fy + Math.sin(elapsed * 9 + i) * 5, 7 - i, 0, Math.PI * 2); // 복어 뒤에 줄줄이
+      ctx.arc(fx - fr - i * 16, fy + Math.sin(elapsed * 9 + i) * 5, 7 - i, 0, Math.PI * 2); // 복어 뒤에 줄줄이
       ctx.stroke();                                 // 테두리만 긋기
     }
     ctx.restore();                                  // 설정 되돌리기

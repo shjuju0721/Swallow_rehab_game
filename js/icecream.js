@@ -78,7 +78,15 @@ export function getConeNo() { return coneNo; }                    // 지금 몇 
 export function getMode() { return mode; }                        // 지금 장면("eat"/"coneDone"/"victory")
 export function isAllEaten() { return bites >= TOTAL_BITES; }     // 지금 아이스크림을 다 먹었나
 export function isIcecreamWon() { return mode === "victory" && modeTime >= VICTORY_CLEAR_SEC; } // 폭죽까지 끝나 완료 카드를 열 때인가
-export function getIceRecord() { return { cones: TOTAL_CONES, bites: TOTAL_CONES * TOTAL_BITES }; } // 완료 카드에 쓸 기록
+// ★ 예전에는 항상 "2개·16입"(정해진 수)을 넣었습니다. 완주했을 때만 부르니 결과는 같았지만,
+//   이제 "도중에 나갈 때"도 이걸 읽어 가므로(main.js savePartialRun) 지금까지 실제로 먹은 만큼을 셉니다.
+//   coneNo는 축하(3초)가 끝나야 +1 되므로, 축하·폭죽 중이면 아직 안 더해진 1개를 여기서 보태 줍니다.
+export function getIceRecord() {
+  return {
+    cones: coneNo + (mode === "eat" ? 0 : 1),                 // 다 먹은 아이스크림 개수(먹는 중 = 지금 것은 아직 미완성)
+    bites: coneNo * TOTAL_BITES + bites,                      // 총 먹은 입 수(지난 아이스크림 + 지금 것)
+  };
+}
 
 // ── ★ 한 입 먹기 ──
 // 남은 양을 "남은 입 수"로 나눠서 먹습니다. 이렇게 하면 조금 녹아 있어도

@@ -43,8 +43,12 @@ export function isTugWon() {
 }
 
 // ── 이번 판 기록 알려주기(완료 카드에 쓸 재활량 데이터) ──
+// ★ 예전에는 sets에 항상 3(TOTAL_SETS)을 넣었습니다. 완주했을 때만 부르니 결과는 같았지만,
+//   이제 "도중에 나갈 때"도 이걸 읽어 가므로(main.js savePartialRun) 지금까지 실제로 성공한 세트를 셉니다.
+//   tugSet은 축하(3초)가 끝나야 +1 되므로, 축하·승리 연출 중이면 아직 안 더해진 1세트를 여기서 보태 줍니다.
 export function getTugRecord() {
-  return { sets: TOTAL_SETS, totalHold: totalHold }; // 성공한 세트 수 + 총 버티기 시간(초)
+  const done = tugSet + (mode === "hold" ? 0 : 1); // 성공한 세트 수(버티는 중 = 아직 이번 세트 미완성)
+  return { sets: done, totalHold: totalHold };  // 성공한 세트 수 + 총 버티기 시간(초)
 }
 
 // ── 한 판 초기화(게임 시작 때 main.js가 호출) ──

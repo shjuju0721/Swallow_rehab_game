@@ -19,8 +19,22 @@ import { startMic, updateMic, getMicInfo, resetMic, takeCough, takeReject, setCo
 import { drawBowlingScene, updateBowling, rollBall, resetBowling, getBowlingInfo, isBowlingWon, isBowlingDone, getBowlingRecord } from "./bowling.js"; // 볼링장 세계(스테이지 9: 핀·공·쓰러짐 + ★3프레임·쉬기·클리어 — 스펙 6단계)
 import { resetIcecream, updateIcecream, drawIcecream, isMouthNear, eatBite, getBites, getConeNo, getMode, isAllEaten, isIcecreamWon, getIceRecord, TOTAL_BITES, TOTAL_CONES } from "./icecream.js"; // 아이스크림 그림·위치 판정·먹기·세트·완료 가져오기(스테이지 6)
 import { resetFeeding, updateFeeding, drawFeedingHud, drawFeedingArm, feedingStepDone, getFeedingInfo, setFeedingMic, isFeedingWon, isFeedingDone, getFeedingRecord, FEED_HOLD_SHOW_SEC } from "./feeding.js"; // ★떠먹여주기(스테이지 10, 마지막): 다섯 동작 상태 머신 + 표시줄 + ★판정 접수 통로(스펙 3~4단계)
+import { listPatients, addPatient, findPatientById, saveSession, flushPending } from "./db.js"; // ★Supabase(클라우드 저장) 창구 — 환자 별명 목록·등록·확인. ⚠여기 함수들은 실패해도 오류를 던지지 않고 { ok:false }만 돌려줍니다(게임을 막지 않으려고)
 
 // ── 화면 요소들을 미리 찾아 변수에 담아두기 ──
+// ★ 환자(별명) 선택 화면 — Supabase 3단계
+const whoScreen    = document.getElementById("who-screen");    // "누가 운동할까요?" 화면 전체
+const whoList      = document.getElementById("who-list");      // 등록된 별명 버튼들이 놓이는 자리
+const whoNewBtn    = document.getElementById("who-new-btn");   // "＋ 새로 등록" 버튼
+const whoNewBox    = document.getElementById("who-new-box");   // 새 별명 입력 칸 묶음(처음엔 접혀 있음)
+const whoInput     = document.getElementById("who-input");     // 별명 입력 칸
+const whoSaveBtn   = document.getElementById("who-save-btn");  // "등록하고 시작" 버튼
+const whoCancelBtn = document.getElementById("who-cancel-btn"); // 입력 취소 버튼
+const whoMsg       = document.getElementById("who-msg");       // 상태·오류 안내 문구
+const whoSkipBtn   = document.getElementById("who-skip-btn");  // "기록 없이 시작하기"(연결이 안 될 때의 탈출구)
+const whoBarName   = document.getElementById("who-bar-name");  // 카드 맵 오른쪽 위 알약 안의 별명 글자(알약 자체는 늘 보이므로 따로 잡아둘 필요 없음)
+const whoChangeBtn = document.getElementById("who-change-btn"); // 그 알약 안의 "바꾸기" 버튼
+
 const mapScreen   = document.getElementById("map-screen");   // 스테이지 선택(카드 맵) 화면
 const cardPrev    = document.getElementById("card-prev");    // 카드 넘기기 ◀ 버튼
 const cardNext    = document.getElementById("card-next");    // 카드 넘기기 ▶ 버튼
@@ -115,11 +129,15 @@ const CLOSE_THR = 0.25;   // 이 값 이하 = "입을 다물었다"로 인정
 
 let mouthIsOpen = false;  // 지금 "벌린 상태"로 보고 있는가? (상태 기억용)
 let peakJaw     = 0;      // 이번에 벌리는 동안의 최댓값(얼마나 크게 벌렸나 기록)
+let gamePeakJaw = 0;      // ★이 판(게임) 전체에서 가장 크게 벌린 값 — 클라우드 저장의 max_effort("그날의 능력")로 씀
+                          //   연습에서 잰 값을 베끼면 "바로 시작"한 날마다 같은 값이 반복돼 회복 추이가 왜곡됩니다(사용자 확정 2026-08-08)
 let repCount    = 0;      // 입 벌리기를 완성한 횟수 (벌렸다 다물면 +1) = 재활 반복량
 let bigCount    = 0;      // 그중 "크게 벌림"(2칸 점프)의 횟수 — 동작의 질 기록
 
 // ── 화면 상태와 연습(캘리브레이션) 기록 (5단계) ──
 let screen = "map";       // 지금 어느 화면인가: "map"(카드 선택) → "cover"(표지) → "practice"(연습) → "game"(무한계단)
+let runRecorded = false;  // ★ 이번 판의 운동 기록을 이미 남겼는가 — 완주 저장과 "도중에 나가기" 저장이 겹쳐 두 번 쌓이는 것을 막습니다(startRun이 false로 되돌림)
+let runStartMs = 0;       // 이번 판이 시작된 시각(밀리초) — 클라우드에 남길 "걸린 시간(초)"을 재는 기준. startRun이 채웁니다
 let practiceDone = 0;     // 연습 완료 횟수 (0 → 3)
 let bigOpenBase  = 0;     // ★ 이 분의 "크게 벌림" 기준값 = 연습 3번 중 가장 큰 jawOpen 값
                           //   (사람마다 입 크기·가동 범위가 달라서, 남과 비교하지 않고 본인 기준으로 잼)
@@ -196,6 +214,7 @@ let tongueOutState = false; // 지금 "혀를 내민 상태"로 보고 있는가
 let tongueReps = 0;         // 혀를 내민 총 횟수(아이스크림에 안 닿은 것도 포함) — 재활 반복량 기록용
 let tongueReady = false;    // 혀 내밀기 연습(3회)을 마친 적이 있는가 — "바로 시작" 버튼을 열지 판단
                             //   (이 게임은 개인 기준값을 재지 않아서, 다른 게임의 "기준값 있음" 자리를 이 값이 대신합니다)
+let tonguePracNoteT = 0;    // 연습 칭찬 문구를 지켜 주는 남은 시간(초) — 상태 안내가 칭찬을 1프레임 만에 덮지 않게(기침 연습의 micPracNoteT와 같은 방식)
 
 // 혀 내밀기 판정 기준 (사용자 실측: 입만 벌림 0.04 / 혀 내밀기 0.93 — 0.35면 여유 충분)
 const TONGUE_RATIO_THR = 0.35; // 입 안이 이만큼 혀로 차면 "혀를 내밀었다"(원본 파이썬과 같은 값)
@@ -204,6 +223,10 @@ const TONGUE_RATIO_OFF = 0.20; // 이 아래로 내려와야 "혀를 넣었다" 
                                //    다른 게임들처럼 넣을 때 기준을 따로 둡니다 — 이중 기준)
 const TONGUE_JAW_MIN   = 0.55; // ★ 입을 이만큼 세로로 벌려야 판정함 — 안전장치라 없애면 안 됨!
                                //   "이~" 하고 가로로 벌리면 하얀 치아가 백태(흰 혀)로 오인돼요. 세로로 벌려야만 재게 해서 막습니다.
+const TONGUE_JAW_OFF   = 0.40; // ★ 입 벌림에도 "넣을 때 기준"을 따로 둡니다(혀 비율의 0.35/0.20과 같은 이중 기준 — 검증 확정 2026-08-08)
+                               //   예전엔 넣기 판정도 0.55 하나로만 봐서, 혀를 그대로 내민 채 턱만 0.55 아래로 잠깐 내렸다 올리면
+                               //   "혀를 다시 내밀었다"로 새로 세어져 한 입이 또 먹혔어요(입을 0.55 근처로 벌린 분은 떨림만으로도 발생).
+                               //   내밀기를 인정하는 문턱은 0.55 그대로 두고, 푸는 문턱만 낮춰서 "정말 다물어야" 다음 한 입을 받게 합니다.
 
 // ── 스테이지 7(과일 분류) 혀 좌우 판정 ──
 // 같은 색 인식(tongue.js)을 쓰되, 이번엔 "입 안이 얼마나 찼나"가 아니라 "혀가 어느 쪽에 있나"를 봅니다.
@@ -515,6 +538,21 @@ function loadBaseline() {
   // (나머지 판정선 눈금 — 줄다리기·하트·미소 — 은 게임 시작 때(startRun) 매번 다시 계산해서 표시하므로 여기선 할 일 없음)
 }
 
+// ── ★ 카드10(떠먹여주기)이 빌려 쓸 기침 기준을 저장소에서 되살리기 (검증 확정 2026-08-08) ──
+// 카드9의 연습을 "다시 눌렀다가 도중에" 그만두면 beginPractice가 메모리의 coughReady·micCoughMax를 지웁니다
+// (그건 카드9의 "바로 시작"을 잠그려는 정상 설계 — §16.1). 그런데 그 바람에 카드10의 applyCoughCalib()이 항상
+// 조기 반환돼, 저장소에는 개인 기준이 멀쩡히 있는데도 기본 문턱(65)으로 판정하고 표지에도 "먼저 9번에서 연습을…"이 떴습니다.
+// 그래서 카드10 쪽에서만 저장된 값을 한 번 되읽습니다. 카드9 자신의 잠금 설계는 건드리지 않습니다.
+function restoreCoughCalib() {
+  if (coughReady && micCoughMax > 0) return;      // 메모리에 이미 있으면 할 일 없음
+  const d = readStore(BASELINE_KEY);              // 저장된 기준값 덩어리 읽기
+  if (!d || d.v !== 1) return;                    // 저장된 게 없거나 형식이 다르면 그대로
+  if (d.coughReady !== true || safeNum(d.micCoughMax) <= 0) return; // "한 벌"이 아니면 안 쓰기(loadBaseline과 같은 안전장치)
+  micNoise = safeNum(d.micNoise);                 // 배경 소음(조용한 방이면 0 — 0도 정상 값)
+  micCoughMax = safeNum(d.micCoughMax);           // 나의 기침 세기
+  coughReady = true;                              // 기준을 되찾음
+}
+
 // ── ★ [스테이지9 3단계] 연습에서 잰 값(배경 소음·나의 기침 세기)으로 기침 판정 문턱을 "내 기준"으로 바꾸기 ──
 // 판정 흐름 자체("짧게 터진 소리만 인정" — mic.js)는 그대로 두고, "얼마나 커야 하나"의 세 문턱만 개인 값으로 바꿉니다.
 // 연습 완료 때(onMicPractice 쪽)와, 저장된 값을 불러올 때(loadBaseline) 두 곳에서 부릅니다.
@@ -551,14 +589,19 @@ function coughLevel(peak) {
 // 한 판을 끝냈을 때(완료 카드가 뜨는 순간) 각 스테이지의 onOO Win 함수가 부릅니다.
 //   sum  = 계속 더해 가는 값들 (예: 입 벌리기 횟수, 세트 수)
 //   best = 가장 큰 값만 남기는 값들 (예: 가장 큰 미소 — 이건 더하면 안 되니까 따로)
-// 스테이지마다 항목 이름이 달라서 "s0"~"s6" 칸에 각자 따로 쌓아 둡니다(과일 분류 = "s6").
-function addRecord(sum, best) {
+// 스테이지마다 항목 이름이 달라서 "s0"~"s9" 칸에 각자 따로 쌓아 둡니다(과일 분류 = "s6").
+//   partial = 참이면 "끝까지 못 하고 도중에 나감" — 운동량은 그대로 쌓되 완주 판 수(plays)는 올리지 않습니다(사용자 확정 2026-08-08)
+function addRecord(sum, best, partial) {
   const data = readStore(RECORD_KEY) || {};        // 지금까지 쌓인 기록 읽기(없으면 빈 덩어리부터)
   const key = "s" + currentStage;                  // 이 스테이지의 칸 이름(예: 계단 = "s0")
   let cur = data[key];                             // 이 스테이지에 쌓인 기록
   if (!cur || typeof cur !== "object") cur = {};   // 없거나 모양이 이상하면 빈 것부터 시작
 
-  cur.plays = (cur.plays || 0) + 1;                // 완주한 판 수 +1
+  if (partial) {                                   // ── 도중에 나간 판이라면 ──
+    cur.quits = (cur.quits || 0) + 1;              // "도중에 그만둔 횟수"만 따로 셈 — 화면에는 안 보이고 저장만 해 둡니다
+  } else {                                         //   (완료 카드의 "지금까지 N판"이 계속 "끝까지 마친 판"을 뜻하게 하려고 나눠 셉니다)
+    cur.plays = (cur.plays || 0) + 1;              // ── 끝까지 마친 판이면 완주한 판 수 +1 ──
+  }
   for (const name in sum) {                        // 더해 가는 값들을 하나씩 보며
     cur[name] = (cur[name] || 0) + sum[name];      // 지금까지 값에 이번 판 값을 더함(처음이면 0에서 시작)
   }
@@ -571,7 +614,299 @@ function addRecord(sum, best) {
   data.v = 1;                                      // 저장 형식 번호
   data[key] = cur;                                 // 이 스테이지 칸을 갱신한 것으로 교체
   writeStore(RECORD_KEY, data);                    // 브라우저에 적어 두기
+  runRecorded = true;                              // ★ 이번 판은 기록을 남겼음(나가면서 한 번 더 쌓이지 않게)
+  saveSessionToCloud(sum, best, partial);          // ★ 같은 내용을 클라우드(Supabase)에도 보냄 — 대시보드의 재료(4단계)
   return cur;                                      // 완료 카드에 "지금까지 …"로 보여주려고 누적값을 돌려줌
+}
+
+// ═══════════════════════════════════════════════
+// ★ 이 판에서 낸 "동작 최대치" 모아 재기 — Supabase 5단계 (max_effort)
+//
+// ★사용자 확정(2026-08-08): **연습에서 잰 값을 베끼지 않습니다.**
+//   연습을 건너뛰고 "바로 시작"하면 예전 값이 그대로 복사돼, 실제로 재지 않은 값이 날마다 반복되고
+//   회복 추이가 왜곡되기 때문입니다. 그래서 **게임 중 실제로 낸 최대치**만 씁니다.
+//   최대치를 정의하기 애매한 게임은 아예 비워 둡니다(가짜 값을 넣지 않음).
+//
+// 매 프레임 한 번, 게임 화면에서만 부릅니다(연습·완료 화면 값이 섞이지 않게).
+// ═══════════════════════════════════════════════
+let gamePeakPress  = 0;   // 카드2 줄다리기: 입술 다무는 힘의 최대
+let gamePeakPucker = 0;   // 카드3 뽀뽀 하트: 입술 오므린 정도의 최대
+let gamePeakPuffCk = 0;   // 카드4 복어 로켓: ★볼 너비 변화량의 최대 — 이 게임의 임상 목적이 "볼(협근) 훈련"이라 이게 동작의 본체(사용자 확정 2026-08-08)
+let gamePeakPuffPk = 0;   // 카드4 복어 로켓: 입술 변화량의 최대 — 보조. 볼은 실측 +0.017로 작아 잡음에 묻힐 수 있어서, 크고 안정적인 이 값을 같이 남깁니다
+let gamePeakLeft   = 0;   // 카드7 과일 분류: 혀를 왼쪽으로 뻗은 최대 거리
+let gamePeakRight  = 0;   // 카드7 과일 분류: 오른쪽으로 뻗은 최대 거리 (★좌우를 따로 재야 비대칭이 보임 — 사용자 확정)
+let gamePeakCough  = 0;   // 카드9 기침 볼링: 기침 최고 세기(0~100점)
+let gamePeakTuck   = 0;   // 카드10 떠먹여주기: 턱을 당긴 각도의 최대(도)
+
+function trackGamePeaks() {
+  if (screen !== "game") return;                  // 게임 중에만(연습에서 잰 값이 섞이면 안 됨)
+  if (!face.visible && currentStage !== 8) return; // 얼굴이 안 보이면 얼굴 값은 못 믿음(기침은 소리라 예외)
+
+  if (currentStage === 1) {                       // 줄다리기 — 다무는 힘
+    gamePeakPress = Math.max(gamePeakPress, pressStrength());
+  } else if (currentStage === 2) {                // 뽀뽀 하트 — 오므린 정도
+    gamePeakPucker = Math.max(gamePeakPucker, puckerStrength());
+  } else if (currentStage === 3) {                // 복어 로켓 — 평소 얼굴 대비 얼마나 부풀렸나(볼·입술 둘 다)
+    if (baseCheek > 0) {                          //   ★볼: 평소 기준을 안 쟀으면(연습 전) 변화량을 셀 수 없음
+      gamePeakPuffCk = Math.max(gamePeakPuffCk, (face.cheek || 0) - baseCheek);
+    }
+    if (basePucker > 0) {                         //   입술: 보조 지표(같은 이유로 기준이 있어야 함)
+      gamePeakPuffPk = Math.max(gamePeakPuffPk, (face.blend.mouthPucker || 0) - basePucker);
+    }
+  } else if (currentStage === 6) {                // 과일 분류 — 혀를 좌·우로 뻗은 거리(따로)
+    if (lrEnoughTongue()) {                       //   혀가 충분히 보일 때만(적게 잡히면 값이 못 믿을 만함)
+      const v = lrValue();                        //   내 가운데를 뺀 값. 양수 = 왼쪽 / 음수 = 오른쪽
+      if (v > 0) gamePeakLeft = Math.max(gamePeakLeft, v);
+      else gamePeakRight = Math.max(gamePeakRight, -v); // 오른쪽은 부호를 뒤집어 "거리"로 저장
+    }
+  }
+  // (카드1 입 벌림·카드5 미소·카드9 기침·카드10 턱 당기기는 각자 판정하는 자리에서 이미 재고 있어 여기서 할 일이 없습니다)
+}
+
+// ═══════════════════════════════════════════════
+// ★ 게임 한 판을 클라우드에 남기기 — Supabase 4단계
+//
+// 이 컴퓨터의 누적 기록(localStorage)은 **그대로 둡니다.** 완료 카드의 "지금까지 N판" 줄은
+// 인터넷 없이도 즉시 떠야 하거든요. 클라우드 저장은 대시보드용으로 **따로 한 벌 더** 보내는 것입니다.
+//
+// ★약속 세 가지:
+//   ① 기다리지 않습니다(await 안 함) — 인터넷이 느려도 완료 카드가 늦게 뜨지 않게.
+//   ② 실패해도 아무 일도 안 일어납니다 — 콘솔 경고만.
+//   ③ 환자를 안 고른 상태("기록 없이 시작")면 아예 보내지 않습니다.
+// ═══════════════════════════════════════════════
+
+// ── 이 스테이지가 클라우드에 남길 칸들을 만들기 ──
+// 아직 연결하지 않은 스테이지는 null을 돌려줍니다(5단계에서 하나씩 채웁니다).
+//   sum/best = addRecord가 받은 이번 판 기록 / partial = 도중에 나갔는가
+// ★max_effort 규칙(사용자 확정 2026-08-08): **게임 중 실제로 낸 최대치만.** 연습 값을 베끼지 않습니다.
+//   0이면(한 번도 못 냈으면) null로 보냅니다 — 0을 넣으면 그래프에서 "능력이 0"으로 보여 회복 곡선이 망가집니다.
+const orNull = (v) => (v > 0 ? v : null);         // 짧게 쓰려고 만든 도우미
+function sessionColumnsFor(sum, best, partial) {
+  if (currentStage === 0) {                       // ── 1번 풀숲과 구름(입 벌리기) ──
+    return { rep_count: sum.reps || 0, max_effort: orNull(gamePeakJaw) };
+  } else if (currentStage === 1) {                // ── 2번 줄다리기(입 다물기 버티기) ──
+    return {
+      rep_count: sum.sets || 0,                   // 성공한 세트 수 = 반복량
+      hold_sec: sum.hold || 0,                    // 총 버틴 시간(초) — 이 게임의 핵심 운동량
+      max_effort: orNull(gamePeakPress),          // 게임 중 가장 세게 다문 힘
+    };
+  } else if (currentStage === 2) {                // ── 3번 뽀뽀 하트(입술 오므리기) ──
+    return {
+      rep_count: sum.hearts || 0,                 // 완성한 하트 수
+      hold_sec: sum.time || 0,                    // 오므린 채 그린 시간 합계(초)
+      max_effort: orNull(gamePeakPucker),         // 게임 중 가장 많이 오므린 정도
+    };
+  } else if (currentStage === 3) {                // ── 4번 복어 로켓(볼 부풀리기) ──
+    return {
+      rep_count: sum.launches || 0,               // 발사 횟수 = 모았다 푼 사이클 수
+      hold_sec: sum.hold || 0,                    // 총 모은(버틴) 시간(초)
+      max_effort: orNull(gamePeakPuffCk),         // ★볼 너비 변화량 = 이 게임의 임상 목적(볼·협근 훈련)이라 이게 본체
+      max_effort_lip: orNull(gamePeakPuffPk),     // 입술 변화량 = 보조(볼 값이 작아 잡음에 묻힐 때 대신 읽을 지표)
+    };
+  } else if (currentStage === 4) {                // ── 5번 미소 사진관(미소 짓기) ──
+    return {
+      rep_count: sum.photos || 0,                 // 찍은 사진 수 = 미소 반복량
+      max_effort: orNull(gamePeakSmile),          // 게임 중 가장 컸던 미소(이 게임은 예전부터 재고 있었음)
+    };
+  } else if (currentStage === 5) {                // ── 6번 아이스크림 핥기(혀 내밀기) ──
+    return {
+      rep_count: sum.reps || 0,                   // 혀 내밀기 횟수(아이스크림에 안 닿은 것도 포함 — 운동량 기준)
+      max_effort: null,                           // ⚠보류: "혀 돌출 거리"는 별도 작업(HANDOFF2 §23.6). 가짜 값을 넣지 않습니다
+    };
+  } else if (currentStage === 6) {                // ── 7번 과일 분류(혀 좌우) ──
+    return {
+      rep_count: (sum.left || 0) + (sum.right || 0), // 좌우 왕복 총 횟수 = 운동량
+      left_count: sum.left || 0,                  // 왼쪽으로 인정된 횟수
+      right_count: sum.right || 0,                // 오른쪽으로 인정된 횟수
+      max_effort_left: orNull(gamePeakLeft),      // ★왼쪽으로 뻗은 최대 거리
+      max_effort_right: orNull(gamePeakRight),    // ★오른쪽으로 뻗은 최대 거리 (좌우를 따로 남겨야 "한쪽만 안 넘어가는" 비대칭이 보임)
+    };
+  } else if (currentStage === 7) {                // ── 8번 점프! 숙여! 러너(혀 위아래) ──
+    return {
+      rep_count: (sum.ups || 0) + (sum.downs || 0), // 위아래 총 횟수 = 운동량
+      up_count: sum.ups || 0,                     // 위로 접수된 횟수
+      down_count: sum.downs || 0,                 // 아래로 접수된 횟수
+      max_effort: null,                           // ★이 게임만 최대치가 없음 — 위/아래 "어느 쪽"만 판정하고 크기 개념이 없습니다(사용자 확정)
+    };
+  } else if (currentStage === 8) {                // ── 9번 기침 볼링(기침하기) ──
+    return {
+      rep_count: sum.coughs || 0,                 // 총 기침 횟수
+      cough_soft: sum.soft || 0,                  // 살살 몇 번
+      cough_mid: sum.mid || 0,                    // 보통 몇 번
+      cough_hard: sum.hard || 0,                  // 세게 몇 번 (★셋을 따로 남겨야 "요즘 세게가 늘었다"가 그래프에 보임)
+      max_effort: orNull(gamePeakCough),          // 게임 중 가장 센 기침(0~100점)
+    };
+  } else if (currentStage === 9) {                // ── 10번 떠먹여주기(안전한 삼킴) ──
+    const rec = getFeedingRecord();               // 막힌 지점을 여기서 한 번 더 받아옵니다
+    return {
+      rep_count: sum.spoons || 0,                 // 다 먹은 술 수
+      max_effort: orNull(gamePeakTuck),           // 턱을 가장 많이 당긴 각도(도). 각도를 못 받는 기기면 null
+      stuck_step: rec.stuckStep,                  // 다섯 동작 중 가장 오래 걸린 것(3초 미만이면 null)
+    };
+  }
+  return null;                                    // 여기 올 스테이지는 없지만 안전하게(새 게임을 만들면 위에 분기를 꼭 추가할 것)
+}
+
+function saveSessionToCloud(sum, best, partial) {
+  if (!currentPatient) return;                    // "기록 없이 시작"이면 보낼 곳이 없음
+  const cols = sessionColumnsFor(sum, best, partial); // 이 스테이지가 남길 칸들
+  if (!cols) return;                              // 아직 연결 안 한 스테이지
+
+  const row = {
+    patient_id: currentPatient.id,                // 누가
+    stage: currentStage + 1,                      // ★어느 게임인가 — 표는 1~10, 코드의 currentStage는 0~9라 +1
+    // ★"언제 했나"를 여기서 못 박습니다. 안 적어 보내면 서버가 "받은 시각"을 넣는데,
+    //   인터넷이 끊겨 나중에 다시 보내는 판은 **며칠 뒤 시각으로 찍혀** 날짜별 추이·순응도 달력이 어긋납니다.
+    played_at: new Date().toISOString(),          //   (이 컴퓨터 시계를 믿는 대신, 실제로 운동한 시각이 남습니다)
+    completed: !partial,                          // 끝까지 마쳤나(도중에 나갔으면 false — 사용자 확정 2026-08-08)
+    duration_sec: runStartMs > 0                  // 이 판에 걸린 시간(초)
+      ? Math.max(0, Math.round((performance.now() - runStartMs) / 1000))
+      : null,
+    ...cols,                                      // 스테이지별 칸들을 여기에 펼쳐 넣음
+  };
+  saveSession(row);                               // ★기다리지 않고 던져 놓기 — 게임은 곧바로 계속됩니다
+}
+
+// ═══════════════════════════════════════════════
+// ★ 환자(별명) 선택 — Supabase 3단계
+//
+// 비밀번호·로그인 없이 "별명 버튼 한 번"으로 시작합니다(노인 친화, 스펙 §2·§5).
+// 사용자 확정(2026-08-08): **개인이 집에서 혼자 쓰는 상황** → 한 번 고르면 이 컴퓨터가 기억해서
+// 다음부터는 안 물어보고, 카드 맵 오른쪽 위에 "지금 누구인지"만 작게 보여 줍니다.
+//
+// ★가장 중요한 원칙: **저장이 게임을 막지 않는다.**
+//   인터넷이 끊겼거나 Supabase 설정이 없어도 "기록 없이 시작하기"로 게임은 그대로 할 수 있습니다.
+// ═══════════════════════════════════════════════
+const PATIENT_KEY = "swallow_rehab_patient_v1";   // 고른 환자를 이 컴퓨터에 기억해 둘 이름표
+let currentPatient = null;                        // 지금 고른 환자 { id, nickname }. null이면 "기록 없이" 상태
+
+// ── 지금 누구인지 화면에 반영하기(카드 맵 오른쪽 위 알약) ──
+function refreshWhoBar() {
+  whoBarName.textContent = currentPatient ? currentPatient.nickname : "기록 없이 하는 중";
+  whoChangeBtn.textContent = currentPatient ? "바꾸기" : "이름 정하기"; // 상황에 맞는 말로
+}
+
+// ── 환자 선택 화면 보이기 ──
+function showWhoScreen() {
+  mapScreen.hidden = true;                        // 카드 맵 감추고
+  whoScreen.hidden = false;                       // 선택 화면 보이기
+  whoNewBox.hidden = true;                        // 입력 칸은 접어 둔 채로 시작
+  whoNewBtn.hidden = false;                       // "새로 등록" 버튼은 보이게
+  screen = "who";                                 // 상태 갱신(게임 루프는 아직 시작 전이라 영향 없음)
+  refreshWhoList();                               // 별명 목록 불러오기(시간이 걸리므로 결과는 나중에 채워짐)
+}
+
+// ── 카드 맵 보이기(환자를 정했거나 건너뛴 뒤) ──
+function showMapScreen() {
+  whoScreen.hidden = true;                        // 선택 화면 감추고
+  mapScreen.hidden = false;                       // 카드 맵 보이기
+  screen = "map";                                 // 상태 갱신
+  refreshWhoBar();                                // 오른쪽 위에 지금 누구인지 표시
+  renderCards();                                  // 카드 위치·점 표시 그리기(숨김 상태에서 그리면 안 되므로 여기서)
+}
+
+// ── 등록된 별명 목록을 버튼으로 그리기 ──
+async function refreshWhoList() {
+  whoList.innerHTML = "";                         // 지난 버튼들 비우기
+  whoMsg.textContent = "불러오는 중…";             // 기다리는 동안 안내(빈 화면이면 고장난 줄 압니다)
+
+  const r = await listPatients();                 // 클라우드에서 별명 목록 받아오기
+  if (!r.ok) {                                    // 인터넷이 끊겼거나 설정이 없으면
+    whoMsg.textContent = "⚠ 지금은 기록 서버에 연결할 수 없어요 — 아래 「기록 없이 시작하기」로 게임은 할 수 있어요";
+    return;                                       // ★막지 않습니다(스펙 §5)
+  }
+
+  whoMsg.textContent = r.list.length ? "" : "아직 등록된 별명이 없어요 — 아래에서 만들어 주세요";
+  for (const p of r.list) {                       // 별명 하나마다 큰 버튼 하나
+    const b = document.createElement("button");   // 버튼 만들기
+    b.className = "who-btn";                      // 큰 별명 버튼 모양
+    b.textContent = p.nickname;                   // 별명을 글자로
+    b.addEventListener("click", () => pickPatient(p)); // 누르면 그 사람으로 시작
+    whoList.appendChild(b);                       // 화면에 붙이기
+  }
+}
+
+// ── 환자 한 명을 골라 시작하기 ──
+function pickPatient(p) {
+  currentPatient = { id: p.id, nickname: p.nickname }; // 지금 환자로 기억
+  writeStore(PATIENT_KEY, currentPatient);        // 이 컴퓨터에도 저장(다음에 켜면 안 물어봄)
+  showMapScreen();                                // 카드 맵으로
+}
+
+// ── "새로 등록" 버튼: 입력 칸 열기 ──
+whoNewBtn.addEventListener("click", () => {
+  whoNewBox.hidden = false;                       // 입력 칸 보이기
+  whoNewBtn.hidden = true;                        // 중복돼 보이지 않게 "새로 등록" 버튼은 감춤
+  whoMsg.textContent = "";                        // 지난 안내 지우기
+  whoInput.value = "";                            // 입력 칸 비우고
+  whoInput.focus();                               // 바로 타자를 칠 수 있게
+});
+
+// ── "취소" 버튼: 입력 칸 접기 ──
+whoCancelBtn.addEventListener("click", () => {
+  whoNewBox.hidden = true;                        // 입력 칸 감추고
+  whoNewBtn.hidden = false;                       // "새로 등록" 버튼 되살리기
+  whoMsg.textContent = "";                        // 안내도 지우기
+});
+
+// ── "등록하고 시작" 버튼: 새 별명 만들기 ──
+async function submitNewPatient() {
+  const name = whoInput.value.trim();             // 입력한 별명(앞뒤 공백 제거)
+  if (!name) { whoMsg.textContent = "별명을 입력해주세요"; whoInput.focus(); return; }
+
+  whoSaveBtn.disabled = true;                     // 두 번 눌려 두 명이 만들어지지 않게 잠시 잠금
+  whoMsg.textContent = "등록하는 중…";
+  const r = await addPatient(name);               // 클라우드에 등록
+  whoSaveBtn.disabled = false;                    // 잠금 해제
+
+  if (!r.ok) {                                    // 실패하면
+    whoMsg.textContent = "⚠ 등록하지 못했어요 — 「기록 없이 시작하기」로 게임은 할 수 있어요";
+    return;                                       // ★막지 않습니다
+  }
+  pickPatient(r.patient);                         // 성공(이미 있던 별명이면 그 사람) → 바로 시작
+}
+whoSaveBtn.addEventListener("click", submitNewPatient);
+whoInput.addEventListener("keydown", (e) => {     // 엔터로도 등록되게(타자에 익숙한 분 배려)
+  if (e.key === "Enter") submitNewPatient();
+});
+
+// ── "기록 없이 시작하기": 환자를 안 정하고 그냥 게임하기 ──
+// 인터넷이 안 되는 상황에서도 재활 운동 자체는 막지 않기 위한 탈출구입니다(스펙 §5).
+whoSkipBtn.addEventListener("click", () => {
+  currentPatient = null;                          // 아무도 아님 = 클라우드 저장은 건너뜀
+  writeStore(PATIENT_KEY, { skipped: true });     // "이 사람은 건너뛰기를 골랐다"고 기억(다음에 또 안 물어봄)
+  showMapScreen();                                // 카드 맵으로
+});
+
+// ── 카드 맵 오른쪽 위 "바꾸기": 다시 고르기 ──
+whoChangeBtn.addEventListener("click", showWhoScreen);
+
+// ── 앱을 켤 때 한 번: 누구로 시작할지 정하기 ──
+async function startApp() {
+  flushPending();                                 // ★앱을 켤 때, 지난번에 못 보낸 기록이 있으면 조용히 다시 보내기
+  const saved = readStore(PATIENT_KEY);           // 이 컴퓨터가 기억한 환자
+  if (saved && saved.skipped === true) {          // 지난번에 "기록 없이"를 골랐다면
+    currentPatient = null;
+    showMapScreen();                              // 묻지 않고 바로 카드 맵
+    return;
+  }
+  if (saved && saved.id && saved.nickname) {      // 기억된 환자가 있다면
+    currentPatient = { id: saved.id, nickname: saved.nickname };
+    showMapScreen();                              // ★기다리지 않고 곧바로 카드 맵(인터넷을 기다리느라 흰 화면이 되면 안 됨)
+    // 그 사람이 클라우드에 아직 있는지는 뒤에서 조용히 확인합니다.
+    // (Supabase 화면에서 지웠을 수 있어요. 그 상태로 두면 저장이 계속 실패하거든요)
+    const chk = await findPatientById(saved.id);
+    if (!chk.ok && chk.reason === "없는 환자") {   // 정말 없어진 경우에만 다시 고르게 함
+      currentPatient = null;                      // (인터넷이 끊긴 경우는 reason이 달라서 여기 안 걸립니다 — 그냥 계속 씁니다)
+      showWhoScreen();
+    } else if (chk.ok && chk.patient.nickname !== currentPatient.nickname) {
+      currentPatient.nickname = chk.patient.nickname; // 별명이 바뀌었으면 화면 표시만 맞춰 줌
+      writeStore(PATIENT_KEY, currentPatient);
+      refreshWhoBar();
+    }
+    return;
+  }
+  showWhoScreen();                                // 처음 켠 컴퓨터 → 누구인지 먼저 고르기
 }
 
 // ═══ 카드 맵(스테이지 선택) ═══
@@ -644,6 +979,7 @@ function openCover(idx) {
   //   그래서 "연습하고 시작" 버튼을 감추고(같은 동작을 하는 버튼이 두 개면 헷갈려요) 안내도 이 스테이지에 맞게 바꿉니다
   const isFeed = idx === 9;                       // 떠먹여주기인가
   coverPracticeBtn.hidden = isFeed;               // 연습 버튼 감추기(다른 스테이지에서는 다시 보이게)
+  if (isFeed) restoreCoughCalib();                // ★안내가 사실과 다르게 뜨지 않도록, 저장해 둔 기침 기준을 먼저 되살림(검증 확정)
   if (isFeed) {
     coverNote.textContent = coughReady            // 카드9에서 기침 기준을 재 뒀는가로 안내가 갈립니다
       ? "다섯 동작을 순서대로 천천히 따라 하면 돼요"
@@ -753,6 +1089,7 @@ function beginPractice() {
     smileThr.hidden = true;                       // 판정선 눈금도 숨김(게임 시작 때 다시 표시)
   } else if (currentStage === 5) {                // 아이스크림 핥기(혀 내밀기)라면
     tongueOutState = false;                       // "혀 내민 상태" 기억 처음으로(내민 채 들어와도 바로 1회로 세지 않게)
+    tonguePracNoteT = 0;                          // 지난 연습의 칭찬 보호 시간도 0부터(안 그러면 새 연습의 첫 안내가 잠깐 안 뜸)
     tongueReady = false;                          // 3회를 다 채웠을 때만 다시 열림(중간에 나가면 "바로 시작" 잠김 유지 — 미소 사진관과 같은 방식)
     tongueScan = null;                            // 지난 검사 결과 지우기
     lastScanTime = -1;                            // 검사 시각 기억도 초기화
@@ -830,6 +1167,13 @@ function beginPractice() {
 function startRun() {
   repCount = 0;                                   // 반복 횟수 0부터
   bigCount = 0;                                   // 크게 벌림 횟수 0부터
+  // ★이 판의 "동작 최대치"를 전부 0부터 — 지난 판 값이 넘어오면 안 한 날에도 능력이 있었던 것처럼 기록됩니다
+  gamePeakJaw = 0; gamePeakPress = 0; gamePeakPucker = 0;
+  gamePeakPuffCk = 0; gamePeakPuffPk = 0;
+  gamePeakLeft = 0; gamePeakRight = 0; gamePeakCough = 0; gamePeakTuck = 0;
+  runRecorded = false;                            // ★ 새 판이니 "아직 기록 안 남김"으로 되돌리기(도중에 나가면 그때까지 한 만큼 저장됨)
+  runStartMs = performance.now();                 // 이 판이 시작된 시각 — 클라우드에 남길 "걸린 시간(초)" 계산용
+  flushPending();                                 // ★지난번에 못 보낸 기록이 있으면 조용히 다시 보내기(없으면 아무 일도 안 함)
   if (currentStage === 0) {                       // 계단이라면
     resetStairs();                                // 토끼·계단·폭죽 처음 상태로
   } else if (currentStage === 1) {                // 줄다리기라면
@@ -886,6 +1230,7 @@ function startRun() {
   } else if (currentStage === 9) {                // 떠먹여주기(스테이지10, 마지막)라면 (★ 번호를 꼭 적어 둠)
     resetFeeding();                               // 다섯 동작·다섯 술을 처음(1술 1동작)부터 다시(스펙 1단계 상태 머신)
     resetMic();                                   // 지난 판의 소리 기록·기침 판정 상태 지우기(마지막 동작이 기침이라 필요 — 스펙 3단계)
+    restoreCoughCalib();                          // ★먼저 저장소에서 개인 기준을 되살리고(카드9 연습을 도중에 그만뒀으면 메모리엔 지워져 있음 — 검증 확정)
     applyCoughCalib();                            // ★기침 볼링에서 잰 개인 문턱을 다시 적용
                                                   //   (기침 볼링 연습을 중간에 그만두면 문턱이 기본값 65로 되돌아가 있는데,
                                                   //    그 상태로 오면 작게 하는 기침이 안 세져 다섯째 동작에서 멈춥니다 — 검증 확정.
@@ -955,7 +1300,9 @@ coverStartBtn.addEventListener("click", async () => {
 });
 
 loadBaseline();                                   // 지난번에 잰 기준값 불러오기(있으면 표지에서 "바로 시작"이 바로 열림)
-renderCards();                                    // 첫 화면: 카드 위치·점 표시 그리기
+startApp();                                       // ★첫 화면 정하기: 기억된 환자가 있으면 카드 맵, 없으면 "누가 운동할까요?" 화면
+                                                  //   (카드 그리기 renderCards()는 showMapScreen 안에서 부릅니다 —
+                                                  //    카드 맵이 숨겨진 상태에서 그리면 위치 계산이 어긋나거든요)
 
 // ── 캔버스 크기를 화면 오른쪽 절반에 딱 맞추기 ──
 // (캔버스는 "보이는 크기"와 "실제 그림 크기"가 따로라서 맞춰줘야 선명함)
@@ -995,12 +1342,13 @@ function loop(now) {
   }
   updateUDMeter();                                // ③-9 혀 위아래 값 상자 갱신(스테이지8용 — 위 추론 결과를 그대로 씀)
   updateMicMeter(dtClock);                        // ③-10 마이크 소리 크기 재기 + 값 상자 갱신(스테이지9용 — "가장 컸던 소리"는 실제 시간으로 붙잡아 둠)
+  trackGamePeaks();                               // ★③-11 이 판에서 낸 "동작 최대치" 갱신(클라우드 max_effort용 — 게임 화면에서만)
   updateMouthCount();                             // ④ 벌렸다 다물면 1회 카운트 → 계단 오르기(스테이지1)
   updatePressPractice();                          // ④-2 줄다리기 연습(꽉 다물기) 판정(스테이지2)
   updatePuckerPractice();                         // ④-3 뽀뽀 하트 연습(오므리기) 판정(스테이지3)
   updatePuffPractice(dtClock);                    // ④-4 복어 로켓 연습(기준 재기+부풀리기) 판정(스테이지4 — 기준 재기 2초는 실제 시간으로)
   updateSmilePractice(dtClock);                   // ④-5 미소 사진관 연습(기준 재기+활짝 웃기) 판정(스테이지5 — 기준 재기 2초는 실제 시간으로)
-  updateTonguePractice();                         // ④-6 아이스크림 핥기 연습(혀 내밀기) 판정(스테이지6)
+  updateTonguePractice(dtClock);                  // ④-6 아이스크림 핥기 연습(혀 내밀기) 판정(스테이지6 — 칭찬 보호 시간은 실제 시간으로)
   updateLRPractice(dtClock);                      // ④-7 과일 분류 연습(가운데 기준 2초 재기) 판정(스테이지7 — 2초는 실제 시간으로)
   updateUDPractice(dtClock);                      // ④-8 러너 연습(워밍업: 위로 3번 → 아래로 3번) 판정(스테이지8 — "대고 있음" 시간은 실제 시간으로)
   updateMicPractice(dtClock);                     // ④-9 기침 볼링 연습(캘리브레이션: 소음 재기 → 콜록 2번) 판정(스테이지9 — 단계 시간은 실제 시간으로.
@@ -1090,6 +1438,9 @@ function loop(now) {
       if (cough) {                                //      인정됐다면
         const bst = getBowlingInfo();             //        지금 볼링 진행 상태(쉬는 중·클리어 중인지 — 스펙 6단계)
         const lv = coughLevel(cough.peak);        //        ★ 세기 등급 매기기(스펙 4단계 — 살살/보통/세게)
+        if (!bst.victory) {                       //        ★클라우드 max_effort용 — 이 판에서 가장 센 기침(0~100점).
+          gamePeakCough = Math.max(gamePeakCough, cough.peak); //  클리어 축하 중 기침은 게임 밖이라 안 셈(횟수도 안 세는 것과 같은 기준)
+        }
         if (bst.victory) {                        //        ⓐ 클리어 축하 중 — 게임이 끝났으니 조용히 넘어감(횟수도 안 셈)
         } else if (bst.resting) {                 //        ⓑ ★ 프레임 사이 쉬는 시간(스펙 §5 임상 안전) — 공은 안 굴리고 안내만
           if (lv >= 3) coughLvN.hard += 1;        //          기침 자체는 실제 운동량이라 세기별 기록에는 넣음(러너의 오답 기록과 같은 원칙)
@@ -1250,8 +1601,13 @@ function updateFeedingJudge(dt) {
       if (!face.hasPitch) return;                 //      각도가 안 온 프레임은 그냥 건너뜀(느슨한 방식으로 몰래 바뀌지 않게)
       const dPitch = Math.abs(face.pitch - feedBasePitch); // 각도가 얼마나 변했나(부호는 기기마다 달라 크기만 봄)
       down = dPitch >= FEED_CHIN_PITCH && dNose >= FEED_CHIN_NOSE; // 충분히 돌렸고 + 그 방향이 아래쪽일 때만
+      // ★클라우드 max_effort용 — 이 판에서 턱을 가장 많이 당긴 각도(도). chin tuck 수행 능력 자체라 임상 지표가 됩니다.
+      //   ⚠"아래로 숙였을 때(dNose가 +)"만 셉니다 — 고개를 젖힌 각도까지 세면 정반대 자세가 능력으로 기록됩니다
+      if (dNose >= FEED_CHIN_NOSE) gamePeakTuck = Math.max(gamePeakTuck, dPitch);
     } else {                                      //    각도를 못 받는 기기면 = 코끝 높이만으로(대신 더 엄격하게)
       down = dNose >= FEED_CHIN_NOSE * 2.5;       //      옛 3D판이 코끝만으로 판정할 때 쓰던 정도의 기준
+      // (각도를 못 받는 기기에서는 gamePeakTuck을 안 채웁니다 — 코끝 높이는 "도(度)"가 아니라 단위가 달라서
+      //  같은 칸에 섞으면 그래프가 뒤죽박죽이 됩니다. 그런 기기는 max_effort가 null로 남습니다)
     }
     if (down) feedingStepDone();                  //    숙였으면 꿀꺽 성공!
   }
@@ -1283,6 +1639,8 @@ function onMouthRep(peak) {                       // peak = 이번에 가장 크
     onPracticeRep(peak);                          //   → 연습 1회로 기록
   } else if (screen === "game") {                 // 게임 중이라면 (도착 연출·완료 화면에서는 무시)
     repCount = repCount + 1;                      //   → 재활 반복 횟수 +1
+    gamePeakJaw = Math.max(gamePeakJaw, peak);    //   → ★이 판에서 가장 크게 벌린 값(클라우드 max_effort = "그날의 능력")
+                                                  //     연습 값을 베끼지 않고 게임 중 실제로 낸 최대치를 씁니다(사용자 확정 2026-08-08)
     const isBig = bigThr > 0 && peak >= bigThr;   //   → 내 기준선(금색)을 넘게 크게 벌렸나?
     if (isBig) bigCount = bigCount + 1;           //   → 크게 벌린 횟수도 기록(동작의 질)
     stepUp(isBig ? 2 : 1);                        //   → 크게 벌렸으면 2칸, 아니면 1칸 (동작 크기 = 보상!)
@@ -1465,6 +1823,68 @@ function finishIfWon() {
   }
 }
 
+// ── ★ 지금 이 판에서 여기까지 한 운동량 모으기 (다듬기 A — 2026-08-08) ──
+// 항목 이름은 완료 카드(onOO Win)가 쓰는 이름과 똑같이 맞춰 뒀습니다 — 그래야 같은 칸에 이어서 쌓입니다.
+//   sum    = 계속 더해 갈 값들 / best = 가장 큰 값만 남길 값들(미소 강도처럼 더하면 안 되는 것)
+//   amount = "이 판에서 실제로 한 운동"의 대표 숫자 — 0이면 아무것도 안 한 것이라 저장하지 않습니다
+function getRunProgress() {
+  if (currentStage === 0) {                       // 계단: 입 벌리기
+    return { sum: { reps: repCount, big: bigCount }, amount: repCount };
+  } else if (currentStage === 1) {                // 줄다리기: 꽉 다물기
+    const rec = getTugRecord();                   //   (성공한 세트 수 + 총 버티기 시간 — 지금 세트의 버티는 중인 시간은 아직 안 셈)
+    return { sum: { sets: rec.sets, hold: rec.totalHold }, amount: rec.sets };
+  } else if (currentStage === 2) {                // 뽀뽀 하트: 입술 오므리기
+    const rec = getHeartRecord();                 //   (완성한 하트 수 + 총 그린 시간)
+    return { sum: { hearts: rec.hearts, time: rec.totalTime }, amount: rec.hearts };
+  } else if (currentStage === 3) {                // 복어 로켓: 볼 부풀리기
+    const rec = getPufferRecord();                //   (발사 횟수 + 총 모은 시간)
+    return { sum: { launches: rec.launches, hold: rec.totalHold }, amount: rec.launches };
+  } else if (currentStage === 4) {                // 미소 사진관: 미소 사진
+    return { sum: { photos: snapCount }, best: { peak: gamePeakSmile }, amount: snapCount };
+  } else if (currentStage === 5) {                // 아이스크림 핥기: 혀 내밀기
+    const rec = getIceRecord();                   //   (다 먹은 개수 + 총 먹은 입 수)
+    return { sum: { reps: tongueReps, cones: rec.cones, bites: rec.bites }, amount: tongueReps };
+  } else if (currentStage === 6) {                // 과일 분류: 혀 좌우
+    const st = getFruitStats();                   //   (나눈 과일 수 + 좌·우 인정 횟수)
+    return { sum: { fruits: st.sorted, left: lrLeftDone, right: lrRightDone }, amount: lrLeftDone + lrRightDone };
+  } else if (currentStage === 7) {                // 러너: 혀 위아래
+    return { sum: { ups: runUpCount, downs: runDownCount }, amount: runUpCount + runDownCount };
+  } else if (currentStage === 8) {                // 기침 볼링: 기침
+    const total = coughLvN.soft + coughLvN.mid + coughLvN.hard; // 이번 판 기침 총 횟수(세기별 합)
+    return {
+      sum: { coughs: total, soft: coughLvN.soft, mid: coughLvN.mid, hard: coughLvN.hard, strikes: getBowlingRecord().strikes },
+      amount: total,
+    };
+  } else if (currentStage === 9) {                // 떠먹여주기: 안전한 삼킴
+    const rec = getFeedingRecord();               //   (다 먹은 술 수 + 걸린 시간)
+    return { sum: { spoons: rec.spoons, seconds: rec.seconds }, amount: rec.spoons };
+  }
+  return null;                                    // 여기 올 일은 없지만(스테이지는 0~9뿐) 안전하게 비워 둠
+}
+
+// ── ★ 도중에 나갈 때, 그때까지 한 운동을 기록에 남기기 (다듬기 A — 2026-08-08) ──
+// 예전에는 한 판을 끝까지 마쳐야만 기록이 남아서, 5술 중 3술을 하고 나가면 그 운동이 0으로 사라졌습니다.
+// 사용자 확정: 운동량은 그대로 쌓되 "지금까지 N판"의 N(완주 판 수)은 올리지 않습니다.
+function savePartialRun() {
+  if (screen !== "game" && screen !== "arriving") return; // 게임 중일 때만 — 표지·연습·완료 화면에는 남길 것이 없음
+  if (runRecorded) return;                        // 이미 이번 판을 기록했으면(완주했거나 finishIfWon이 챙겼으면) 또 쌓지 않음
+  const p = getRunProgress();                     // 여기까지 한 운동량 모으기
+  if (!p || p.amount <= 0) return;                // 한 게 없으면 저장 안 함(0짜리 빈 기록만 늘어나므로)
+  // ★계단은 달에 도착하면 "arriving"(축하 연출 2.5초) 상태로 지내는데, 그 사이에 새로고침하면 이미 다 한 판입니다.
+  //   이때만은 "도중에 나감"이 아니라 완주로 세어 줍니다(다른 스테이지의 축하 중 이탈은 finishIfWon이 이미 완주로 챙깁니다).
+  addRecord(p.sum, p.best, screen !== "arriving"); // 세 번째 값 true = "도중에 나감" → 운동량만 쌓고 완주 판 수는 그대로
+}
+
+// ── ★ 새로고침(F5)·탭 닫기·주소 이동으로 나갈 때도 그때까지 한 운동 챙기기 (다듬기 A) ──
+// pagehide = 이 페이지가 정말로 사라지기 직전에 브라우저가 한 번 불러 주는 신호입니다(저장은 즉시 써지므로 여기서도 안전).
+// ⚠ visibilitychange(탭 바꾸기)는 일부러 쓰지 않았습니다 — 잠깐 다른 탭을 봤을 뿐인데 판이 끝난 걸로 기록돼 버립니다.
+window.addEventListener("pagehide", (e) => {
+  if (e.persisted) return;                        // 브라우저가 페이지를 잠깐 재워 두는 경우(뒤로 가기로 되돌아올 수 있음) — 판이 아직 안 끝났으니 그대로 둠
+  finishIfWon();                                  // ★축하 연출(3초, 미소 사진관은 8초) 도중이었다면 "완주"로 먼저 남김 — 이게 없으면 다 끝낸 판이
+                                                  //   "도중에 그만둠"으로 기록됐습니다(나가기 버튼과 결과가 달랐음 — 검증 확정 2026-08-08)
+  savePartialRun();                               // 아직 게임 도중이었다면 그때까지 한 운동량 저장(위에서 기록했으면 스스로 빠집니다)
+});
+
 // ── "카드 고르기로" 버튼: 스테이지 선택 화면으로 돌아가기 ──
 mapBtn.addEventListener("click", () => {
   clearPanel.hidden = true;                       // 완료 카드 숨기기
@@ -1477,6 +1897,7 @@ mapBtn.addEventListener("click", () => {
 // ── [스테이지3·5] 왼쪽 위의 "카드 고르기로" 버튼 — 완료 카드 전에도 나갈 수 있게(둘 다 정식 — 사용자 확정) ──
 camBackBtn.addEventListener("click", () => {
   finishIfWon();                                  // ★ 축하 연출 도중이었다면 이번 판 기록을 먼저 남김(안 그러면 유실 — 검증 확정)
+  savePartialRun();                               // ★ 아직 게임 도중이었다면 그때까지 한 운동량이라도 남김(다듬기 A — 완주 판 수는 안 올림)
   practicePanel.hidden = true;                    // 혹시 떠 있던 연습 카드 숨기기
   clearPanel.hidden = true;                       // 혹시 떠 있던 완료 카드 숨기기
   clearPanel.classList.remove("album-low");       // 카드 위치도 원래(가운데)로 — 미소 사진관 엔딩에서만 아래로 내려가 있음
@@ -2303,20 +2724,33 @@ function updateMicPractice(dt) {
   }
 }
 
-function updateTonguePractice() {
+function updateTonguePractice(dt) {
   if (screen !== "practice" || currentStage !== 5) return; // 아이스크림 핥기 연습 화면에서만 동작
+  if (tonguePracNoteT > 0) tonguePracNoteT -= dt;          // 칭찬이 떠 있으면 남은 시간 줄이기
   const ratio = tongueScan ? tongueScan.ratio : 0;         // 지금 입 안이 혀로 얼마나 찼나
   const canSee = face.visible && (face.blend.jawOpen || 0) >= TONGUE_JAW_MIN; // 얼굴이 보이고 입도 충분히 벌렸나
+
+  // ★입을 덜 벌리면 아무리 혀를 내밀어도 안 세는데, 그 이유가 화면에 없어서 어르신이 무한정 혀만 내밀게 됐습니다(검증 확정 2026-08-08).
+  //   연습 카드가 화면 한가운데를 덮는 전체 화면 모드라 입 벌림 게이지도 카드 뒤로 숨거든요. 스테이지7·8처럼 말로 알려 줍니다.
+  // ⚠칭찬(onPracticeRep)과 완료 문구를 덮지 않게 두 가지를 지킵니다: 칭찬 보호 시간(1.5초) + 3회를 다 채운 뒤에는 아예 안 씀(§19.3과 같은 사고 방지)
+  if (practiceDone < 3 && tonguePracNoteT <= 0) {
+    if (face.visible && (face.blend.jawOpen || 0) < TONGUE_JAW_MIN) { // 얼굴은 보이는데 입만 덜 벌렸다면
+      practiceMsg.textContent = "입을 아~ 크게 벌려 주세요";           // 무엇부터 하면 되는지 한 가지만(노인 친화 = 한 번에 하나)
+    } else if (canSee && !tongueOutState) {       // 입은 충분히 벌렸는데 아직 혀를 안 내밀었다면
+      practiceMsg.textContent = "혀를 쏙 내밀어 보세요";               // 다음에 할 일만 안내
+    }
+  }
 
   if (!tongueOutState) {                          // [혀를 넣고 있던 상태라면]
     if (canSee && ratio > TONGUE_RATIO_THR) {     // 방금 혀를 내밀었다면
       tongueOutState = true;                      // "내민 상태"로 기억(한 번만 세려고)
       onPracticeRep(0);                           // 연습 1회 완료!(기준값은 안 재므로 값은 쓰지 않음)
+      tonguePracNoteT = 1.5;                      // 칭찬이 1.5초는 보이게(위 안내가 바로 덮지 않도록 — 기침 연습의 micPracNoteT와 같은 방식)
     }
   } else {                                        // [혀를 내민 상태라면]
-    if (!canSee || ratio < TONGUE_RATIO_OFF) {    // 혀를 넣었거나 입을 다물었으면
-      tongueOutState = false;                     // 다음 한 번을 받을 준비
-    }
+    if (!face.visible || (face.blend.jawOpen || 0) < TONGUE_JAW_OFF || ratio < TONGUE_RATIO_OFF) {
+      tongueOutState = false;                     // 혀를 넣었거나(0.20 아래) 입을 정말 다물었으면(0.40 아래) 다음 한 번을 받을 준비
+    }                                             //   ★푸는 문턱을 0.55가 아니라 TONGUE_JAW_OFF로 보는 이유는 상수 옆 설명 참고(검증 확정)
   }
 }
 
@@ -2336,9 +2770,9 @@ function updateIcecreamEat() {
       }
     }
   } else {                                        // [혀를 내민 상태라면]
-    if (!canSee || ratio < TONGUE_RATIO_OFF) {    // 혀를 넣었거나 입을 다물었으면
-      tongueOutState = false;                     // 다음 한 입을 받을 준비
-    }
+    if (!face.visible || (face.blend.jawOpen || 0) < TONGUE_JAW_OFF || ratio < TONGUE_RATIO_OFF) {
+      tongueOutState = false;                     // 혀를 넣었거나(0.20 아래) 입을 정말 다물었으면(0.40 아래) 다음 한 입을 받을 준비
+    }                                             //   ★푸는 문턱을 0.55가 아니라 TONGUE_JAW_OFF로 보는 이유는 상수 옆 설명 참고(검증 확정)
   }
 }
 
@@ -2643,11 +3077,16 @@ function drawGame() {
     ctx.fillText(judge, canvas.width / 2, 140);    // 본 글자
     ctx.lineWidth = 6;                            // 테두리 두께 원래대로
 
-    ctx.font = "23px 'Malgun Gothic', sans-serif"; // 안내 글자 크기
-    const tip = "혀를 내밀었다 넣으면 한 입씩 먹어요"; // 이번 단계(스펙 6단계)에서 확인할 것
-    ctx.strokeText(tip, canvas.width / 2, canvas.height - 84); // 테두리(아래 얼굴 상태 알약과 겹치지 않게 위로 올림)
-    ctx.fillStyle = "#33566b";                    // 안내 글자색: 짙은 청회색
-    ctx.fillText(tip, canvas.width / 2, canvas.height - 84);   // 본 글자
+    // ★하단 안내는 "먹는 중"일 때만 — 축하·폭죽 3초 동안에는 먹어도 반응이 없는데(icecream.js eatBite가 mode로 막음)
+    //   "혀를 내밀었다 넣으면 한 입씩 먹어요"가 그대로 남아 있어, 화면 위 "잠깐 쉬세요"와 정반대 말을 했습니다(검증 확정 2026-08-08).
+    //   같은 구조의 뽀뽀 하트(heart.js)도 축하 중에는 하단 안내를 숨깁니다 — 그 방식에 맞췄습니다.
+    if (iceMode === "eat") {
+      ctx.font = "23px 'Malgun Gothic', sans-serif"; // 안내 글자 크기
+      const tip = "혀를 내밀었다 넣으면 한 입씩 먹어요"; // 이번 단계(스펙 6단계)에서 확인할 것
+      ctx.strokeText(tip, canvas.width / 2, canvas.height - 84); // 테두리(아래 얼굴 상태 알약과 겹치지 않게 위로 올림)
+      ctx.fillStyle = "#33566b";                  // 안내 글자색: 짙은 청회색
+      ctx.fillText(tip, canvas.width / 2, canvas.height - 84);   // 본 글자
+    }
     return;                                       // 아래 줄다리기·계단 그리기는 건너뜀
   }
 

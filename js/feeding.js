@@ -68,6 +68,8 @@ let gapT = 0;                 // 쉬는 시간이 흐른 시간(초)
 let lockT = 0;                // 판정을 잠깐 쉬는 남은 시간(초 — 위 LOCK_SEC 참고)
 let doneSteps = 0;            // 이번 술에서 지금까지 끝낸 동작 수(0~5 — 표시줄의 체크 개수)
 let stepT = 0;                // 지금 동작을 붙잡고 있은 시간(초 — 오래 걸리면 도움말을 덧붙이려고)
+let slowT = 0;                // ★이번 판에서 "가장 오래 붙잡힌" 동작이 걸린 시간(초)
+let slowStep = null;          // ★그 동작의 이름 — 클라우드 stuck_step(막힌 지점)에 남깁니다. 다섯 중 무엇이 어려운지가 곧 치료 방향이라서
 let micOk = true;             // 마이크가 쓸 수 있는 상태인가(main.js가 알려 줌 — 기침 차례에 안내를 띄우려고)
 let micDenied = false;        // 마이크를 "차단"으로 막아 둔 상태인가(안내 문구가 달라져요)
 
@@ -143,6 +145,7 @@ export function resetFeeding() {
   sparkSlot = -1; sparkT = 0; // 단계 성공 반짝도 지우기
   eaten = 0;                  // 다 먹은 술 수도 0부터(위쪽 죽 그릇이 가득 찬 상태로)
   runT = 0;                   // 이번 판 소요 시간도 0부터
+  slowT = 0; slowStep = null; // 막힌 지점 기억도 지우기(지난 판의 것이 새 판 기록에 섞이지 않게)
 }
 
 // ── 폭죽 한 발: 조각 24개를 사방으로 퍼뜨리기(좌표는 화면 비율 — 창 크기가 바뀌어도 안전) ──
@@ -178,6 +181,13 @@ export function feedingStepDone() {
   // ★"숨 참기" 다음만 완충을 아주 짧게 둡니다 — 숨을 참은 그 상태로 바로 삼켜야 하는데
   //   여기서 1초를 기다리게 하면 참았던 숨이 풀려 기법이 끊깁니다(사용자 피드백)
   lockT = FEED_STEPS[stepIdx].key === "hold" ? 0.25 : LOCK_SEC;
+  // ★"어느 동작에서 가장 오래 붙잡혔나" 기억해 두기 — 클라우드 stuck_step(막힌 지점)에 남깁니다.
+  //   다섯 동작 중 무엇이 어려운지가 곧 치료 방향이라, 대시보드에서 보고 싶은 값입니다.
+  //   ⚠"숨 참기"는 판정 없이 안내만 1.3초 띄우고 넘어가므로 늘 비슷하게 걸립니다 — 막힌 게 아니라서 셈에서 뺍니다.
+  if (FEED_STEPS[stepIdx].key !== "hold" && stepT > slowT) {
+    slowT = stepT;                               // 지금까지 중 가장 오래 걸린 시간
+    slowStep = FEED_STEPS[stepIdx].label;        // 그 동작의 이름(사람이 읽는 말 그대로)
+  }
   stepT = 0;                                     // 새 동작이니 "붙잡고 있은 시간"도 0부터(도움말도 다시 숨김)
   sparkSlot = stepIdx;                           // ★방금 해낸 칸에서 반짝이 시작(아래에서 stepIdx가 바뀌기 전에 기억해 둬야 해요)
   sparkT = SPARK_SEC;
@@ -289,6 +299,9 @@ export function getFeedingRecord() {
   return {
     spoons: eaten,                               // 다 먹은 술 수(정상 완주면 5)
     seconds: Math.round(runT),                   // 걸린 시간(초) — 스펙 §5 "완주 횟수·소요 시간"
+    // ★가장 오래 붙잡혔던 동작 이름(클라우드 stuck_step). 3초도 안 걸렸으면 "막혔다"고 보기 어려워 비웁니다.
+    //   ⚠"숨 참기"는 판정 없이 안내만 띄우는 단계라 애초에 후보에서 빠져 있습니다(feedingStepDone 참고)
+    stuckStep: slowT >= 3 ? slowStep : null,
   };
 }
 

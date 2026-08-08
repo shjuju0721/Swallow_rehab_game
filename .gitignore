@@ -12,3 +12,7 @@ HANDOFF2.md
 
 # 파이썬이 자동으로 만드는 캐시(serve.py 실행 시 생길 수 있음)
 __pycache__/
+
+# Supabase 주소·키(사용자 결정 2026-08-08 — 저장소가 공개라 남이 내 무료 티어를 쓰지 못하게)
+# ※본보기 파일 js/supabase-config.example.js 는 일부러 올립니다. 새 컴퓨터에서 그걸 복사해 값만 채우면 됩니다
+js/supabase-config.js
